@@ -24,7 +24,6 @@ RUN apk del \
       nginx-module-image-filter \
       nginx-module-njs \
       nginx-module-xslt \
-    && apk upgrade --no-cache \
     && apk add --no-cache --upgrade 'nginx~=1.28' 'brotli-libs>=1.2.1' \
     && mkdir -p /run/nginx /etc/nginx/http.d /etc/nginx/conf.d /var/lib/nginx/tmp \
     && chown -R nginx:nginx /run/nginx /etc/nginx/http.d /var/lib/nginx/tmp
