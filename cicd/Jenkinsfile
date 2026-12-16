@@ -1,0 +1,206 @@
+def DEPLOY_STARTED = false
+
+pipeline {
+  agent {
+    kubernetes {
+      yaml '''
+apiVersion: v1
+kind: Pod
+spec:
+  # Uses the least-privilege ServiceAccount that can only deploy to `app`
+  serviceAccountName: jenkins-deployer
+  containers:
+    - name: python
+      image: python:3.12.16-slim
+      command: ["sleep"]
+      args: ["99d"]
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+    - name: node
+      image: node:24.23.0-alpine
+      command: ["sleep"]
+      args: ["99d"]
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+    - name: kaniko-backend
+      image: gcr.io/kaniko-project/executor:v1.23.2-debug
+      command: ["/busybox/cat"]
+      tty: true
+      resources:
+        requests:
+          cpu: 250m
+          memory: 256Mi
+        limits:
+          cpu: 1000m
+          memory: 1536Mi
+    - name: kaniko-frontend
+      image: gcr.io/kaniko-project/executor:v1.23.2-debug
+      command: ["/busybox/cat"]
+      tty: true
+      resources:
+        requests:
+          cpu: 250m
+          memory: 256Mi
+        limits:
+          cpu: 1000m
+          memory: 1536Mi
+    - name: kubectl
+      image: alpine/k8s:1.37.0
+      command: ["sleep"]
+      args: ["99d"]
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+'''
+    }
+  }
+
+  parameters {
+    booleanParam(
+      name: 'BREAK_DEPLOY',
+      defaultValue: false,
+      description: 'Deploy a non-existent tag to demo a failed deploy and automatic rollback'
+    )
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+        script {
+          env.SHA = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
+          echo "Building commit SHA: ${env.SHA}"
+        }
+      }
+    }
+
+    stage('Quality') {
+      steps {
+        container('python') {
+          sh '''
+            cd app/backend
+            pip install --no-cache-dir -q -r requirements.txt -r requirements-dev.txt
+            ruff check .
+            pytest -q
+          '''
+        }
+        container('node') {
+          sh '''
+            cd app/frontend
+            npm ci
+            npm run lint
+          '''
+        }
+      }
+    }
+
+    stage('Build & Push') {
+      steps {
+        // Sequential builds save RAM inside Minikube; no --cleanup (each container builds once)
+        container('kaniko-backend') {
+          sh """
+            /kaniko/executor \
+              --context=dir://${WORKSPACE}/app/backend \
+              --dockerfile=${WORKSPACE}/app/backend/Dockerfile \
+              --destination=registry.kube-system.svc.cluster.local/backend:${env.SHA} \
+              --build-arg ALCHEMY_VERSION=${env.SHA} \
+              --insecure
+          """
+        }
+        container('kaniko-frontend') {
+          sh """
+            /kaniko/executor \
+              --context=dir://${WORKSPACE}/app/frontend \
+              --dockerfile=${WORKSPACE}/app/frontend/Dockerfile \
+              --destination=registry.kube-system.svc.cluster.local/frontend:${env.SHA} \
+              --insecure
+          """
+        }
+      }
+    }
+
+    stage('Deploy') {
+      steps {
+        script {
+          DEPLOY_STARTED = true
+          env.DEPLOY_TAG = params.BREAK_DEPLOY ? 'does-not-exist' : env.SHA
+          echo "Deploying tag: ${env.DEPLOY_TAG}"
+        }
+        container('kubectl') {
+          sh """
+            # Node pulls from the same in-cluster registry via localhost:5000
+            kubectl -n app set image deploy/backend backend=localhost:5000/backend:${env.DEPLOY_TAG}
+            kubectl -n app set image deploy/frontend frontend=localhost:5000/frontend:${env.DEPLOY_TAG}
+
+            kubectl -n app annotate deploy/backend kubernetes.io/change-cause="build ${BUILD_NUMBER} ${env.DEPLOY_TAG}" --overwrite
+            kubectl -n app annotate deploy/frontend kubernetes.io/change-cause="build ${BUILD_NUMBER} ${env.DEPLOY_TAG}" --overwrite
+
+            kubectl -n app rollout status deploy/backend --timeout=120s
+            kubectl -n app rollout status deploy/frontend --timeout=120s
+          """
+        }
+      }
+    }
+
+    stage('Smoke') {
+      steps {
+        container('kubectl') {
+          sh '''
+            set -euo pipefail
+            SERVERS=""
+            for i in 1 2 3 4 5 6; do
+              BODY=$(curl -sf -H "Host: app.chronicles.test" http://ingress-nginx-controller.ingress-nginx.svc/api/metrics)
+              VER=$(echo "$BODY" | jq -r '.version')
+              SRV=$(echo "$BODY" | jq -r '.responding_web_server')
+              echo "Request $i -> version=$VER server=$SRV"
+              if [ "$VER" != "$SHA" ]; then
+                echo "Expected version $SHA, got $VER"
+                exit 1
+              fi
+              SERVERS="${SERVERS}${SRV}\n"
+            done
+
+            UNIQUE_COUNT=$(printf "$SERVERS" | sort -u | grep -c .)
+            echo "Unique frontend pods that answered: $UNIQUE_COUNT"
+            if [ "$UNIQUE_COUNT" -lt 2 ]; then
+              echo "Expected both frontend pods to answer, got $UNIQUE_COUNT"
+              exit 1
+            fi
+          '''
+        }
+      }
+    }
+  }
+
+  post {
+    failure {
+      script {
+        if (DEPLOY_STARTED) {
+          echo 'Deploy or Smoke failed — rolling back app deployments...'
+          container('kubectl') {
+            sh '''
+              kubectl -n app rollout undo deploy/backend || true
+              kubectl -n app rollout undo deploy/frontend || true
+              kubectl -n app rollout status deploy/backend --timeout=120s
+              kubectl -n app rollout status deploy/frontend --timeout=120s
+            '''
+          }
+        }
+      }
+    }
+  }
+}
