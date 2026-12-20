@@ -1,0 +1,113 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cluster-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: node-alerts
+      interval: 30s
+      rules:
+        - alert: NodeHighCPU
+          expr: 100 * (1 - avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[2m]))) > 80
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High CPU usage on node {{ $labels.instance }}"
+            description: "Node {{ $labels.instance }} CPU usage has been above 80% for 5 minutes (current: {{ $value | printf \"%.1f\" }}%)."
+
+        - alert: NodeLowDisk
+          # Minikube mounts the same disk at multiple paths; min by(instance) collapses them into one alert per node
+          expr: min by(instance)(node_filesystem_avail_bytes{fstype=~"ext4|xfs"} / node_filesystem_size_bytes{fstype=~"ext4|xfs"}) < 0.20
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Low disk space on node {{ $labels.instance }}"
+            description: "Node {{ $labels.instance }} has less than 20% disk space available (current free: {{ $value | humanizePercentage }})."
+
+        - alert: NodeHighMemory
+          expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes > 0.90
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High memory usage on node {{ $labels.instance }}"
+            description: "Node {{ $labels.instance }} memory usage has been above 90% for 5 minutes (current: {{ $value | humanizePercentage }})."
+
+    - name: kubernetes-alerts
+      interval: 30s
+      rules:
+        - alert: PodFrequentRestarts
+          # Fires immediately once restarts exceed 3 in 15m (backoff already takes ~3-4m)
+          expr: increase(kube_pod_container_status_restarts_total[15m]) > 3
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is restarting frequently"
+            description: "Container {{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} restarted {{ $value | printf \"%.0f\" }} times in the last 15 minutes."
+
+        - alert: ContainerMemoryNearLimit
+          # Minikube docker runtime (cri-dockerd) + cgroup v2 reports cAdvisor memory at pod level
+          # without a container label. Exclude es-* (JVM/Lucene buffers intentionally fill 896Mi)
+          # and kps-grafana-* (sidecar container has no memory limit).
+          expr: |
+            max by(namespace,pod)(container_memory_working_set_bytes{pod!="",pod!~"es-.*|kps-grafana-.*"})
+            / sum by(namespace,pod)(kube_pod_container_resource_limits{resource="memory"} > 0) > 0.80
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is near its memory limit"
+            description: "Memory usage is at {{ $value | humanizePercentage }} of its limit for more than 1 minute."
+
+        - alert: PodPendingTooLong
+          expr: max by(namespace,pod)(kube_pod_status_phase{phase="Pending"}) == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} stuck in Pending"
+            description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} has been in Pending phase for more than 5 minutes."
+
+        - alert: KubeAPIServerDown
+          expr: absent(up{job="apiserver"} == 1)
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Kubernetes API server is unreachable"
+            description: "Prometheus has been unable to scrape the Kubernetes API server (job=apiserver) for more than 1 minute."
+
+    - name: logging-alerts
+      interval: 30s
+      rules:
+        - alert: ElasticsearchNotGreen
+          expr: elasticsearch_cluster_health_status{color=~"yellow|red"} == 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Elasticsearch cluster health is {{ $labels.color }}"
+            description: "Elasticsearch cluster has been in {{ $labels.color }} state for more than 1 minute."
+
+        - alert: FluentBitOutputErrors
+          expr: increase(fluentbit_output_errors_total[5m]) > 0 or increase(fluentbit_output_retries_failed_total[5m]) > 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Fluent Bit output errors detected"
+            description: "Fluent Bit reported failed output writes or exhausted retries in the last 5 minutes."
+
+        - alert: FluentBitNoContainerLogs
+          # Catches silent failure (e.g., wrong log path) where Fluent Bit produces 0 error metrics
+          expr: sum(rate(fluentbit_input_records_total{name=~"tail.*"}[5m])) == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Fluent Bit is not ingesting container logs"
+            description: "Fluent Bit tail input rate has been 0 records/sec for 5 minutes."

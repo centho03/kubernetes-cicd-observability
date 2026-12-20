@@ -1,5 +1,6 @@
 # Pin a specific Jenkins LTS release on Java 21 for reproducible builds
-FROM jenkins/jenkins:2.580.3-lts-jdk21
+ARG JENKINS_VERSION=2.541.3
+FROM jenkins/jenkins:${JENKINS_VERSION}-lts-jdk21
 
 # Skip the interactive "Unlock Jenkins / Install plugins" setup wizard
 ENV JAVA_OPTS="-Djenkins.install.runSetupWizard=false"

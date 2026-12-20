@@ -1,0 +1,28 @@
+# Test 5: NodeHighMemory (> 90% node memory for 5m)
+# Intentionally has NO requests or limits (BestEffort QoS) so if memory gets
+# tight, the OOM killer / kubelet evicts this pod first — not Elasticsearch.
+#
+# Before applying, run: minikube ssh -- free -m
+# Compute: available - (0.07 * total), and set --vm-bytes below to that MB value.
+# (Target: ~93% used, leaving ~600 MB free — well above kubelet's 100 Mi eviction threshold.)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: node-memory-stress
+  namespace: stress-tests
+spec:
+  restartPolicy: Never
+  containers:
+    - name: stress
+      image: stress-ng:local
+      imagePullPolicy: Never
+      args:
+        - "--vm"
+        - "1"
+        - "--vm-bytes"
+        - "1600M"
+        - "--vm-keep"
+        - "--vm-hang"
+        - "5"
+        - "--timeout"
+        - "420s"

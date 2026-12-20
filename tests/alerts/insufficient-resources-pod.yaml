@@ -1,0 +1,19 @@
+# Test 3: PodPendingTooLong (Pending for > 5m)
+# Requests 20 CPUs on a 6-vCPU Minikube node so the scheduler keeps it Pending
+# with FailedScheduling: Insufficient cpu.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: insufficient-resources-pod
+  namespace: stress-tests
+spec:
+  restartPolicy: Never
+  containers:
+    - name: pause
+      image: stress-ng:local
+      imagePullPolicy: Never
+      args: ["--version"]
+      resources:
+        requests:
+          cpu: "20"
+          memory: "64Mi"

@@ -1,0 +1,32 @@
+# Test 8 (output errors): FluentBitOutputErrors
+# Points Elasticsearch output to closed port 9999 so writes fail and retries exhaust.
+# Apply:
+#   helm upgrade fluent-bit fluent/fluent-bit -n logging --version 0.59.0 \
+#     -f manifests/logging/fluent-bit-values.yaml \
+#     -f tests/alerts/fluent-bit-broken-values.yaml
+# Restore:
+#   helm upgrade fluent-bit fluent/fluent-bit -n logging --version 0.59.0 \
+#     -f manifests/logging/fluent-bit-values.yaml
+config:
+  outputs: |
+    [OUTPUT]
+        Name es
+        Match kube.*
+        Host elasticsearch.logging.svc.cluster.local
+        Port 9999
+        Logstash_Format On
+        Logstash_Prefix k8s-logs
+        Replace_Dots On
+        Suppress_Type_Name On
+        Retry_Limit 2
+
+    [OUTPUT]
+        Name es
+        Match host.*
+        Host elasticsearch.logging.svc.cluster.local
+        Port 9999
+        Logstash_Format On
+        Logstash_Prefix node-logs
+        Replace_Dots On
+        Suppress_Type_Name On
+        Retry_Limit 2

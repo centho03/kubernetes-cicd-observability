@@ -1,0 +1,228 @@
+# Headless service for es-master: provides stable DNS (es-master-0.es-master-headless)
+# for Elasticsearch cluster discovery on port 9300.
+apiVersion: v1
+kind: Service
+metadata:
+  name: es-master-headless
+  namespace: logging
+  labels:
+    app: elasticsearch
+    role: master
+spec:
+  clusterIP: None
+  # Allow DNS resolution while pods are still booting so cluster bootstrap succeeds.
+  publishNotReadyAddresses: true
+  selector:
+    app: elasticsearch
+    role: master
+  ports:
+    - name: http
+      port: 9200
+      targetPort: 9200
+    - name: transport
+      port: 9300
+      targetPort: 9300
+---
+# Headless service for es-data: required by the es-data StatefulSet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: es-data-headless
+  namespace: logging
+  labels:
+    app: elasticsearch
+    role: data
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: elasticsearch
+    role: data
+  ports:
+    - name: http
+      port: 9200
+      targetPort: 9200
+    - name: transport
+      port: 9300
+      targetPort: 9300
+---
+# Client-facing ClusterIP service: load-balances HTTP :9200 across both ES nodes.
+# Used by Kibana, Fluent Bit, the setup job, and the ES exporter.
+apiVersion: v1
+kind: Service
+metadata:
+  name: elasticsearch
+  namespace: logging
+  labels:
+    app: elasticsearch
+spec:
+  type: ClusterIP
+  selector:
+    app: elasticsearch
+  ports:
+    - name: http
+      port: 9200
+      targetPort: 9200
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: es-master
+  namespace: logging
+  labels:
+    app: elasticsearch
+    role: master
+spec:
+  serviceName: es-master-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: elasticsearch
+      role: master
+  template:
+    metadata:
+      labels:
+        app: elasticsearch
+        role: master
+    spec:
+      # Elasticsearch runs as UID/GID 1000; fsGroup makes the mounted PVC writable by it.
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: elasticsearch
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+          ports:
+            - name: http
+              containerPort: 9200
+            - name: transport
+              containerPort: 9300
+          env:
+            - name: cluster.name
+              value: "cluster-chronicles"
+            - name: node.name
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: node.roles
+              value: "master,data,ingest"
+            - name: discovery.seed_hosts
+              value: "es-master-headless"
+            - name: cluster.initial_master_nodes
+              value: "es-master-0"
+            # Lab only: disabled to avoid cert management overhead; locked down by NetworkPolicy in Phase 8.
+            - name: xpack.security.enabled
+              value: "false"
+            # Avoids needing a privileged init container to raise host vm.max_map_count.
+            - name: node.store.allow_mmap
+              value: "false"
+            # Machine learning is unused and consumes extra memory.
+            - name: xpack.ml.enabled
+              value: "false"
+            - name: ES_JAVA_OPTS
+              value: "-Xms384m -Xmx384m"
+          # Equal requests and limits for CPU + memory => Guaranteed QoS (evicted last).
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "896Mi"
+            limits:
+              cpu: "500m"
+              memory: "896Mi"
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health?local=true
+              port: 9200
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/elasticsearch/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: es-data
+  namespace: logging
+  labels:
+    app: elasticsearch
+    role: data
+spec:
+  serviceName: es-data-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: elasticsearch
+      role: data
+  template:
+    metadata:
+      labels:
+        app: elasticsearch
+        role: data
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: elasticsearch
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+          ports:
+            - name: http
+              containerPort: 9200
+            - name: transport
+              containerPort: 9300
+          env:
+            - name: cluster.name
+              value: "cluster-chronicles"
+            - name: node.name
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: node.roles
+              value: "data,ingest"
+            - name: discovery.seed_hosts
+              value: "es-master-headless"
+            - name: xpack.security.enabled
+              value: "false"
+            - name: node.store.allow_mmap
+              value: "false"
+            - name: xpack.ml.enabled
+              value: "false"
+            - name: ES_JAVA_OPTS
+              value: "-Xms384m -Xmx384m"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "896Mi"
+            limits:
+              cpu: "500m"
+              memory: "896Mi"
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health?local=true
+              port: 9200
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/elasticsearch/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 5Gi

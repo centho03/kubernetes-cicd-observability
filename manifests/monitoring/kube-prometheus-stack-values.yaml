@@ -1,0 +1,179 @@
+# Disable built-in alert rules: Phase 7 adds our own rules tuned for Minikube
+defaultRules:
+  create: false
+
+# In Minikube, etcd and kube-proxy listen only on 127.0.0.1 (documented known limit)
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Pick up ServiceMonitors, PodMonitors, and PrometheusRules from ANY namespace,
+    # not just ones carrying Helm's release label
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+    retention: 7d
+    retentionSize: 4GB
+
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: standard
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - prometheus.chronicles.test
+    paths:
+      - /
+    pathType: Prefix
+
+grafana:
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+
+  persistence:
+    enabled: true
+    storageClassName: standard
+    size: 1Gi
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+  # Dashboard sidecar is enabled by default and watches for ConfigMaps with grafana_dashboard: "1"
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - grafana.chronicles.test
+    path: /
+    pathType: Prefix
+
+alertmanager:
+  config:
+    global:
+      # Mark an alert resolved if Prometheus stops sending updates for 5m
+      resolve_timeout: 5m
+
+    route:
+      receiver: discord-default
+      # Bundle alerts with the same name & namespace into one message
+      group_by: ["alertname", "namespace"]
+      # Wait 30s to collect related alerts before sending the first message
+      group_wait: 30s
+      # Wait 5m before sending updates about new alerts in the same group
+      group_interval: 5m
+      # Re-notify every 4h if an alert is still firing
+      repeat_interval: 4h
+      routes:
+        # Critical alerts page faster and repeat sooner
+        - receiver: discord-critical
+          matchers:
+            - severity="critical"
+          group_wait: 10s
+          repeat_interval: 1h
+
+    # If a critical alert is firing, mute warning alerts with the same alertname + namespace
+    inhibit_rules:
+      - source_matchers:
+          - severity="critical"
+        target_matchers:
+          - severity="warning"
+        equal: ["alertname", "namespace"]
+
+    receivers:
+      - name: discord-default
+        discord_configs:
+          - webhook_url_file: /etc/alertmanager/secrets/alertmanager-discord/webhook-url
+            send_resolved: true
+      - name: discord-critical
+        discord_configs:
+          - webhook_url_file: /etc/alertmanager/secrets/alertmanager-discord/critical-webhook-url
+            send_resolved: true
+
+  alertmanagerSpec:
+    # Prometheus Operator mounts each listed Secret read-only at /etc/alertmanager/secrets/<name>/
+    secrets:
+      - alertmanager-discord
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: standard
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 1Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - alertmanager.chronicles.test
+    paths:
+      - /
+    pathType: Prefix
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 64Mi

@@ -1,0 +1,30 @@
+# Test 8 (wrong path / silence variant): FluentBitNoContainerLogs
+# Points the tail input at a non-existent path (/var/log/nope/*.log), which
+# produces 0 error metrics and only silence — caught by FluentBitNoContainerLogs.
+# Apply:
+#   helm upgrade fluent-bit fluent/fluent-bit -n logging --version 0.59.0 \
+#     -f manifests/logging/fluent-bit-values.yaml \
+#     -f tests/alerts/fluent-bit-wrong-path-values.yaml
+# Restore:
+#   helm upgrade fluent-bit fluent/fluent-bit -n logging --version 0.59.0 \
+#     -f manifests/logging/fluent-bit-values.yaml
+config:
+  inputs: |
+    [INPUT]
+        Name tail
+        Path /var/log/nope/*.log
+        multiline.parser docker, cri
+        Tag kube.*
+        Mem_Buf_Limit 5MB
+        Skip_Long_Lines On
+        DB /var/log/flb_kube.db
+
+    [INPUT]
+        Name systemd
+        Tag host.*
+        Path /run/log/journal
+        Systemd_Filter _SYSTEMD_UNIT=kubelet.service
+        Systemd_Filter _SYSTEMD_UNIT=docker.service
+        Strip_Underscores On
+        Mem_Buf_Limit 5MB
+        DB /var/log/flb_systemd.db

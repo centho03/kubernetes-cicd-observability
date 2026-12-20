@@ -1,0 +1,16 @@
+# Prometheus Elasticsearch Exporter values
+# Translates Elasticsearch JSON health/stats APIs into Prometheus metrics on :9108.
+
+es:
+  uri: http://elasticsearch.logging.svc.cluster.local:9200
+
+serviceMonitor:
+  enabled: true
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi

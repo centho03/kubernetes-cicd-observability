@@ -1,0 +1,22 @@
+# Test 4: NodeHighCPU (> 80% node CPU for 5m)
+# No CPU limit so it can load all 6 vCPUs; nice -n 19 (lowest priority) and
+# --cpu-load 88 ensure the API server and Prometheus always get CPU first.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: node-cpu-stress
+  namespace: stress-tests
+spec:
+  restartPolicy: Never
+  containers:
+    - name: stress
+      image: stress-ng:local
+      imagePullPolicy: Never
+      command: ["nice", "-n", "19", "stress-ng"]
+      args:
+        - "--cpu"
+        - "6"
+        - "--cpu-load"
+        - "88"
+        - "--timeout"
+        - "420s"
