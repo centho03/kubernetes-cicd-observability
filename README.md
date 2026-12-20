@@ -41,7 +41,7 @@ For deeper design details, see:
 
 ### Pinned Versions
 
-All tool and Helm chart versions used by `scripts/up.sh` live in [scripts/versions.env](scripts/versions.env):
+Jenkins and Helm chart versions used by `scripts/up.sh` are pinned in [scripts/versions.env](scripts/versions.env); Elasticsearch, Kibana, and app images are pinned in their manifests/Dockerfiles:
 
 | Component | Version | Notes |
 |---|---|---|
@@ -56,6 +56,13 @@ All tool and Helm chart versions used by `scripts/up.sh` live in [scripts/versio
 ---
 
 ## Setup (Rebuild from Nothing)
+
+### Before you run `up.sh`
+If cluster secrets are not yet created, `up.sh` runs `scripts/create-secrets.sh`, which prompts interactively for 4 secrets (values are hidden and never stored in Git):
+- **Jenkins admin password** (`cicd/jenkins-admin`)
+- **Git username & read-only access token** (`cicd/git-credentials`) for Jenkins SCM polling
+- **Grafana admin username** (default `admin`) **& password** (`monitoring/grafana-admin`)
+- **Discord webhook URL** for warnings + optional separate critical webhook URL (`monitoring/alertmanager-discord`)
 
 1. **Clone the repository and run the bring-up script:**
    ```bash
@@ -103,6 +110,18 @@ See [docs/alerting.md](docs/alerting.md) for the full test runbook (all stress l
 - **Network Segmentation:** Default-deny ingress Calico `NetworkPolicy` in both `app` and `logging` (restricting Elasticsearch `:9200` strictly to `logging` pods, `:9300` to ES nodes, Kibana `:5601` to `ingress-nginx`, and metrics ports to `monitoring`).
 - **Resource Governance:** `LimitRange` and `ResourceQuota` enforced in `app` and `cicd` (`cicd` sized for peak agent-pod limits).
 - **Lab-only simplifications:** Prometheus, Alertmanager, Kibana, and Elasticsearch run without authentication because the cluster is reachable only from the local host on Minikube's private libvirt network (`mk-minikube`). `kubeEtcd` and `kubeProxy` scraping are disabled because Minikube binds them to `127.0.0.1`. `ingress-nginx` is used via the Minikube addon (in production, use a maintained controller such as Traefik or Gateway API).
+
+---
+
+## Additional Features
+
+Beyond the core requirements, this setup includes:
+- **Pod Security Admission (PSA):** `restricted` enforced on `app` (non-root containers, read-only rootfs on backend, dropped capabilities, `automountServiceAccountToken: false`) and `baseline` (with `warn: restricted`) on `cicd`.
+- **Resource Governance:** `LimitRange` and `ResourceQuota` enforced in `app` and `cicd`, plus `Guaranteed` QoS (equal CPU/memory requests and limits) on Elasticsearch StatefulSets so stress tests evict `BestEffort` pods before logging storage.
+- **Defense-in-Depth Network Segmentation:** Default-deny ingress Calico `NetworkPolicy` in both `app` and `logging` (explicitly isolating Elasticsearch `:9200`/`:9300`, Kibana `:5601`, and Prometheus scrape ports).
+- **Daemonless CI/CD (Kaniko, no privileged mode) with Automatic Rollback:** Jenkins runs ephemeral Kubernetes agent pods using Kaniko (no Docker-in-Docker or privileged mode), least-privilege RBAC (`jenkins` vs. `jenkins-deployer`), a smoke-test stage verifying load balancing across both frontend replicas, and automatic `kubectl rollout undo` on failure (demonstrable via the `BREAK_DEPLOY=true` job parameter).
+- **Silence-Aware Log Alerting:** Adds `FluentBitNoContainerLogs` alongside `FluentBitOutputErrors` so misconfigured log paths that produce silence instead of errors still fire an alert.
+- **One-Command Reproducible Bring-Up:** `scripts/up.sh` pins Jenkins and Helm chart versions via `scripts/versions.env` (with Elasticsearch, Kibana, and app images pinned in manifests/Dockerfiles), verifies readiness, and automatically imports Kibana dashboards (`manifests/logging/kibana/dashboards.ndjson`).
 
 ---
 

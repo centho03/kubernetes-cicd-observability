@@ -1,3 +1,7 @@
+# Network segmentation for the `app` namespace (enforced by Calico CNI).
+# Starts with default-deny ingress, then opens only the exact paths needed.
+
+# 1. Block all inbound traffic to pods in `app` unless an allow policy matches.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -8,6 +12,7 @@ spec:
   policyTypes:
     - Ingress
 ---
+# 2. Allow external HTTP traffic from ingress-nginx to the frontend pods only.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -28,6 +33,7 @@ spec:
         - protocol: TCP
           port: 8080
 ---
+# 3. Allow only frontend pods to reach backend:8080 (blocks direct access from other namespaces).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -48,6 +54,7 @@ spec:
         - protocol: TCP
           port: 8080
 ---
+# 4. Allow Prometheus in `monitoring` to scrape backend's internal /metrics endpoint.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

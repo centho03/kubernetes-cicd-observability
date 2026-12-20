@@ -44,8 +44,8 @@ All load runs **inside the Minikube VM** (in namespace `stress-tests` or via `mi
    - `kubectl apply -f tests/alerts/insufficient-resources-pod.yaml` (requests `20` CPUs on a 6-vCPU node).
    - Fires after ~5.5 min. Cleanup: `kubectl delete -f tests/alerts/insufficient-resources-pod.yaml`.
 3. **ContainerMemoryNearLimit:**
-   - Apply container memory stress pod (`limits.memory: 256Mi`, allocates `220M` = 86% with `--vm-hang 5`).
-   - Fires after ~1.5 min. Cleanup: delete pod.
+   - Apply `tests/alerts/container-memory-stress.yaml` (`limits.memory: 512Mi`, allocates `430M` ≈ 84–88% including `stress-ng` overhead, with `--vm-hang 5` to avoid burning CPU).
+   - Fires after ~1.5 min. Cleanup: `kubectl delete -f tests/alerts/container-memory-stress.yaml`.
 4. **NodeHighCPU:**
    - Apply CPU stress pod (`nice -n 19 stress-ng --cpu 6 --cpu-load 88 --timeout 420s`). Low priority keeps the API server and Prometheus responsive.
    - Fires after ~5.5 min; stops automatically.
@@ -59,9 +59,12 @@ All load runs **inside the Minikube VM** (in namespace `stress-tests` or via `mi
    - `kubectl -n logging scale statefulset es-data --replicas=0` -> cluster turns `yellow`, fires after ~1.5 min.
    - Cleanup: scale back to `--replicas=1` and wait for `green`.
 8. **FluentBitOutputErrors / FluentBitNoContainerLogs:**
-   - Upgrade `fluent-bit` with `-f tests/alerts/fluent-bit-broken-values.yaml`.
-   - Fires after ~2 min (errors) or ~6 min (wrong path silence).
-   - Cleanup: `helm upgrade fluent-bit` using only `manifests/logging/fluent-bit-values.yaml`.
+   - **Output errors (`FluentBitOutputErrors`, fires after ~2 min):**
+     `helm upgrade fluent-bit fluent/fluent-bit -n logging --version 0.59.0 -f manifests/logging/fluent-bit-values.yaml -f tests/alerts/fluent-bit-broken-values.yaml`
+   - **Wrong log path / silence (`FluentBitNoContainerLogs`, fires after ~6 min):**
+     `helm upgrade fluent-bit fluent/fluent-bit -n logging --version 0.59.0 -f manifests/logging/fluent-bit-values.yaml -f tests/alerts/fluent-bit-wrong-path-values.yaml`
+   - **Cleanup:**
+     `helm upgrade fluent-bit fluent/fluent-bit -n logging --version 0.59.0 -f manifests/logging/fluent-bit-values.yaml`
 9. **KubeAPIServerDown (run last):**
    - Inside `minikube ssh`, schedule automatic recovery first with `systemd-run --on-active=240`, then move `/etc/kubernetes/manifests/kube-apiserver.yaml` aside.
    - `kubectl` stops responding while Ingress + Prometheus + Alertmanager keep running and notify Discord after ~2 min.

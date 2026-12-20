@@ -1,3 +1,4 @@
+# FastAPI backend Deployment: 1 replica serving /health, /api/metrics (JSON), and /metrics (Prometheus).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,6 +8,7 @@ metadata:
     app: backend
 spec:
   replicas: 1
+  # Zero-downtime rollout: spin up the new pod and pass readiness before terminating the old one.
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -20,7 +22,9 @@ spec:
       labels:
         app: backend
     spec:
+      # Backend never calls the Kubernetes API, so omit the default ServiceAccount token.
       automountServiceAccountToken: false
+      # Enforces non-root UID 1000 and default seccomp profile to satisfy `app`'s restricted PSA.
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -33,6 +37,7 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          # Requests reserve scheduling capacity; limits cap runaway CPU/RAM on the single-node VM.
           resources:
             requests:
               cpu: 50m
@@ -40,12 +45,14 @@ spec:
             limits:
               cpu: 250m
               memory: 256Mi
+          # Startup probe gives uvicorn up to 30s to boot before liveness checks begin.
           startupProbe:
             httpGet:
               path: /health
               port: http
             periodSeconds: 3
             failureThreshold: 10
+          # Readiness gates Service traffic so requests only hit a healthy backend.
           readinessProbe:
             httpGet:
               path: /health
@@ -53,6 +60,7 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 2
             failureThreshold: 3
+          # Liveness restarts the container if the FastAPI process hangs.
           livenessProbe:
             httpGet:
               path: /health
@@ -60,12 +68,14 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 3
+          # Immutable root filesystem and dropped Linux capabilities reduce compromise blast radius.
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
+          # Writable scratch space required when root filesystem is read-only.
           volumeMounts:
             - name: tmp
               mountPath: /tmp

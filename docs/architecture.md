@@ -30,10 +30,10 @@
 
 ## 5. CI/CD Pipeline (`cicd`)
 
-- **Jenkins Controller:** Custom image (`cicd/jenkins/Dockerfile`) with pre-installed plugins and Configuration as Code (`manifests/cicd/jenkins-casc.yaml`) so the pipeline job and Kubernetes cloud agent config are declared in Git.
-- **Least-Privilege RBAC (`manifests/cicd/jenkins-rbac.yaml`):**
+- **Jenkins Controller:** Custom image (`cicd/jenkins/Dockerfile`) with pre-installed plugins and Configuration as Code (`manifests/cicd/jenkins-casc-configmap.yaml`) so the pipeline job and Kubernetes cloud agent config are declared in Git.
+- **Least-Privilege RBAC (`manifests/cicd/rbac.yaml`):**
   - `jenkins` ServiceAccount: manages ephemeral agent pods in `cicd` only.
-  - `jenkins-deployer` ServiceAccount (used by agent pods): can `get/list/watch/patch/update` Deployments and ReplicaSets in `app` only — cannot read Secrets or touch other namespaces.
+  - `jenkins-deployer` ServiceAccount (used by agent pods): can `get/list/watch/patch/update` Deployments, and has read-only (`get/list/watch`) access to ReplicaSets and Pods in `app` only — cannot read Secrets or touch other namespaces.
 - **Build & Deploy Flow (`cicd/Jenkinsfile`):**
   1. `Checkout` (captures 7-char Git SHA)
   2. `Quality` (`ruff` + `pytest` in `python` container; `npm ci` + `npm run lint` in `node` container)

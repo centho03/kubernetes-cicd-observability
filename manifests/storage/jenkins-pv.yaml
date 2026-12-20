@@ -1,3 +1,5 @@
+# Static PersistentVolume for Jenkins home, paired with `cicd/jenkins-pvc`.
+# Demonstrates manual/static provisioning alongside dynamic PVCs (`standard`).
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -5,10 +7,14 @@ metadata:
 spec:
   capacity:
     storage: 5Gi
+  # Single-writer access: only one Jenkins controller pod mounts this volume.
   accessModes:
     - ReadWriteOnce
+  # Retain keeps Jenkins job history on disk even if the PVC is deleted and recreated.
   persistentVolumeReclaimPolicy: Retain
+  # Matches `storageClassName: manual` in jenkins-pvc.yaml so dynamic provisioners ignore it.
   storageClassName: manual
+  # Node-local directory inside the Minikube VM (suitable for a single-node lab cluster).
   hostPath:
     path: /data/jenkins-home
     type: DirectoryOrCreate

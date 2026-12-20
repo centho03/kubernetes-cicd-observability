@@ -1,3 +1,4 @@
+# React/nginx frontend Deployment: 2 replicas for load balancing and high availability.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,6 +8,7 @@ metadata:
     app: frontend
 spec:
   replicas: 2
+  # Zero-downtime rollout: replace pods one at a time while keeping both replicas available.
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -20,11 +22,14 @@ spec:
       labels:
         app: frontend
     spec:
+      # Frontend never calls the Kubernetes API, so omit the default ServiceAccount token.
       automountServiceAccountToken: false
+      # Pod-level non-root + seccomp defaults required by `app`'s restricted PSA.
       securityContext:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
+      # Blocks nginx startup until the backend /health endpoint responds, preventing cold-start 502s.
       initContainers:
         - name: wait-for-backend
           image: busybox:1.36
@@ -57,6 +62,7 @@ spec:
           envFrom:
             - configMapRef:
                 name: frontend-config
+          # Downward API injects each pod's name so responses prove load balancing across the 2 replicas.
           env:
             - name: WEB_SERVER_NAME
               valueFrom:
@@ -69,6 +75,7 @@ spec:
             limits:
               cpu: 200m
               memory: 128Mi
+          # Readiness gates Ingress/Service traffic; liveness restarts wedged nginx workers.
           readinessProbe:
             httpGet:
               path: /
@@ -83,6 +90,7 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 3
+          # Runs as the unprivileged `nginx` user (UID 101) on port 8080 with all capabilities dropped.
           securityContext:
             runAsNonRoot: true
             runAsUser: 101

@@ -1,3 +1,8 @@
+# Cluster namespaces with Pod Security Admission (PSA) labels set up front
+# so every manifest is validated from the first `kubectl apply`.
+
+# Application workloads: both backend (UID 1000) and frontend (UID 101) run
+# non-root with dropped capabilities, so `restricted` can be enforced safely.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -5,6 +10,9 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: restricted
 ---
+# CI/CD workloads: `baseline` allows Jenkins' root fix-permissions init container
+# and Kaniko (root inside its container, but no Docker daemon and no privileged mode);
+# `warn: restricted` flags drift.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -13,6 +21,8 @@ metadata:
     pod-security.kubernetes.io/enforce: baseline
     pod-security.kubernetes.io/warn: restricted
 ---
+# Observability metrics: `privileged` is required by node-exporter to mount
+# host /proc, /sys, and root filesystem metrics.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -20,6 +30,8 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: privileged
 ---
+# Centralized logging: `privileged` is required by Fluent Bit to tail host
+# container logs (/var/log/containers) and systemd journals (/run/log/journal).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -27,6 +39,8 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: privileged
 ---
+# Isolated namespace for on-demand alert stress pods so test workloads never
+# collide with app ResourceQuotas or restricted PSA rules.
 apiVersion: v1
 kind: Namespace
 metadata:
