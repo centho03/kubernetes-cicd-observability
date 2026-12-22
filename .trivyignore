@@ -1,0 +1,3 @@
+# Accepted CRITICAL findings for the pipeline's Scan stage (one CVE ID per line).
+# Each entry needs a comment above it: why it is accepted and when to recheck it.
+# None right now.

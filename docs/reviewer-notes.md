@@ -28,7 +28,8 @@ Click a number to jump to its answer.
 | [10](#10-resource-requests-and-limits-and-exceeding-memory) | Requests and limits | [48](#48-kubernetes-secrets-for-sensitive-data) | Kubernetes Secrets |
 | [11](#11-init-containers) | Init containers | [52](#52-debugging-a-pod-in-crashloopbackoff) | CrashLoopBackOff debugging |
 | [17](#17-network-policies) | Network policies | [53](#53-pods-stuck-in-pending-due-to-insufficient-resources) | Pending pod debugging |
-| [18](#18-clusterip-vs-nodeport-vs-loadbalancer) | Service types | | |
+| [18](#18-clusterip-vs-nodeport-vs-loadbalancer) | Service types | [57](#57-image-scanning-with-trivy-in-the-pipeline) | Image scanning (Quality) |
+| | | [59](#59-hpa-and-the-frontend-deployment) | HPA (Quality) |
 
 ---
 
@@ -332,3 +333,42 @@ Other causes of Pending: an unbound PVC, taints, or a nodeSelector that matches 
 
 **Live:** a Pending pod appears during the Pending alert test in the review.
 
+---
+
+## Quality items
+
+### 57. Image scanning with Trivy in the pipeline
+
+**Purpose:** catch known vulnerabilities (CVEs) in the images *before* they run in the cluster. Kaniko builds the images, Trivy checks every OS package and library in them against a vulnerability database, and a bad image never reaches Deploy.
+
+**Process** (the `Scan` stage, between `Build & Push` and `Deploy`):
+
+1. A `trivy` container (`aquasec/trivy:0.77.0`) runs in the same throwaway agent pod as the other build tools.
+2. It downloads the vulnerability database once, then reuses it for all four scans (`--skip-db-update`).
+3. For each image (backend and frontend, tagged with the Git SHA), it pulls the image straight from the in-cluster registry (`--image-src remote`; `--insecure` because that registry is plain HTTP) and runs two scans:
+   - **Report:** `--severity HIGH,CRITICAL --exit-code 0` lists the findings in the build log but never fails the build.
+   - **Gate:** `--severity CRITICAL --exit-code 1` fails the stage on any CRITICAL finding that is not accepted in `.trivyignore`.
+4. If the gate fails, the pipeline stops. Deploy never starts, so nothing has to be rolled back, and the running version stays live.
+
+**Why scan the built image and not only the code:** most CVEs come from the base image (Alpine, Debian, nginx) and not from our own code. Scanning the exact image that will run, by its SHA tag, also guarantees that what was scanned is what gets deployed.
+
+**Accepting a finding:** add the CVE ID to [.trivyignore](../.trivyignore), with a comment that says why it is accepted and when to check it again. The file is empty right now: both images have 0 CRITICAL findings. Their HIGH findings (in base-image packages such as curl, musl and busybox) show up in the log, and the fix is to update the base image.
+
+**Trade-offs:** the database download adds time and network use to every build (a cache volume would fix that). Blocking on HIGH as well would be stricter, but it would block most builds on base-image issues we can't fix ourselves.
+
+**Source:** the `trivy` container and the `Scan` stage in [cicd/Jenkinsfile](../cicd/Jenkinsfile).
+**Live:** the `Scan` stage output in the Jenkins build log (item 58).
+
+### 59. HPA and the frontend deployment
+
+A HorizontalPodAutoscaler (HPA) changes the number of replicas of a Deployment based on a metric.
+
+- **Target:** the `frontend` Deployment, with `minReplicas: 2` and `maxReplicas: 5`.
+- **Metric:** CPU at `averageUtilization: 50`. This is a percentage of the container's CPU **request** (20m), so the HPA adds pods when the average pod uses more than about 10m. The init container doesn't count.
+- **How it works:** `metrics-server` collects the CPU use of each pod from the kubelets. About every 15 s, the HPA controller computes `desired = ceil(current × currentUsage / target)` and sets `spec.replicas` on the Deployment. The ReplicaSet then creates or removes pods, and the frontend Service sends traffic to the new pods as soon as they pass their readiness probe.
+- **Scale-down:** `behavior.scaleDown.stabilizationWindowSeconds: 60` (the default is 300) waits for 60 s of low load before it removes pods. This stops the replica count from bouncing up and down.
+- **Interaction with `replicas: 2`:** the Deployment still says `replicas: 2`, so the app starts with 2 replicas (item 14). After that the HPA owns the count. Running `kubectl apply` on the Deployment resets it to 2 for a moment, and then the HPA corrects it. In production you would remove `replicas` from the manifest once an HPA manages it.
+- **Limits:** 5 frontend pods plus 1 backend pod stay under the `app` ResourceQuota (`pods: 10`), and every new pod gets the same requests and limits as the first two.
+
+**Source:** [manifests/autoscaling/frontend-hpa.yaml](../manifests/autoscaling/frontend-hpa.yaml).
+**Live (item 60):** start 3 busybox pods that loop `wget` through the Ingress, and watch `kubectl get hpa -n app -w`. The replicas go from 2 to 5 in about 1 minute, and back to 2 about 2–3 minutes after the load pods are deleted.

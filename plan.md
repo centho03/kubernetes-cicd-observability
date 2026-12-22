@@ -13,7 +13,7 @@ Move the Sherlock Logs app (FastAPI backend and React/nginx frontend) and its to
 > - **Completed:** Phases 0, 1, 2, 3, 4, 5, 6, 7, and 8.
 > - **Running:** Freshly rebuilt Minikube cluster (`kvm2`, Calico CNI, `ingress`, `registry`, `metrics-server`) verified from scratch via `./scripts/down.sh --delete && ./scripts/up.sh`: `app` namespace (`backend` ×1, `frontend` ×2, Services, Ingress `app.chronicles.test`, NetworkPolicies, `LimitRange` + `ResourceQuota`, `ServiceMonitor` `backend`); static PV `jenkins-pv` (`5Gi`, `RWO`, `Retain`, `manual`, `/data/jenkins-home`) Bound to `cicd/jenkins-pvc`; `cicd` namespace (Jenkins `2.541.3-lts-jdk21`, JCasC ConfigMap, RBAC `jenkins` + `jenkins-deployer`, Service, Ingress `jenkins.chronicles.test`, `LimitRange` + `ResourceQuota` `8Gi`/`7` CPU); `monitoring` namespace (`kps` Helm release `kube-prometheus-stack-96.3.0`, Prometheus `5Gi` PVC, Grafana `1Gi` PVC, Alertmanager `1Gi` PVC with `alertmanager-discord` mounted as volume + Discord default/critical receivers + grouping/throttling/inhibition, Operator, `kube-state-metrics`, `node-exporter`, Ingresses `prometheus.chronicles.test`, `grafana.chronicles.test`, `alertmanager.chronicles.test`, 3 dashboard ConfigMaps, `PrometheusRule` `cluster-alerts` with 9+1 alerts); `logging` namespace (`es-master-0` + `es-data-0` StatefulSets `8.19.26` green with 2× `5Gi` PVCs and `Guaranteed` QoS, `es-setup` Job with ILM `logs-7d` + `logs-template`, Kibana `8.19.26` + Ingress `kibana.chronicles.test` + 3 dashboards auto-imported by `up.sh`, Fluent Bit Helm release `fluent/fluent-bit` `0.59.0` DaemonSet + `ServiceMonitor`, `es-exporter` Helm release `prometheus-elasticsearch-exporter` `8.3.0` + `ServiceMonitor`, `logging` default-deny + allow NetworkPolicies); `stress-ng:local` image loaded in Minikube and alert test files in `tests/alerts/`; Secrets in `cicd` (`jenkins-admin`, `git-credentials`) and `monitoring` (`grafana-admin`, `alertmanager-discord`).
 > - **Changes from original plan:** Phase 5: `kube-prometheus-stack` pinned to `96.3.0` / `v0.95.2`. Phase 6: Minikube stores systemd journals in `/run/log/journal` (not `/var/log/journal`), so `fluent-bit-values.yaml` adds a read-only hostPath mount for `/run/log/journal`; `fluent/fluent-bit` pinned to `0.59.0`, `prometheus-elasticsearch-exporter` pinned to `8.3.0`; Elasticsearch pods set equal CPU (`500m`) and memory (`896Mi`) requests/limits for true `Guaranteed` QoS. Phase 7: added `tests/alerts/fluent-bit-wrong-path-values.yaml` alongside `fluent-bit-broken-values.yaml` to test `FluentBitNoContainerLogs` cleanly; stress pod files named `node-cpu-stress.yaml`, `node-memory-stress.yaml`, and `container-memory-stress.yaml`. Phase 8: `cicd` ResourceQuota set to `limits.memory: 8Gi` / `limits.cpu: "7"` (above the 7Gi/6 minimum for Phase 10 Trivy headroom); `logging` NetworkPolicy also explicitly allows TCP `9300` between Elasticsearch pods for cluster transport; `scripts/up.sh` installs `kube-prometheus-stack` before applying `manifests/backend/` and `manifests/monitoring/alerts/` so CRDs exist on a clean rebuild, and imports Kibana dashboards via `curl --resolve` through `ingress-nginx`.
-> - **Unfinished / Next:** Phase 9 (Review rehearsal). Optional after Phase 9: Phase 10 (`[Extra]` Trivy + HPA) and Phase 11 (`[Bonus]` Sealed Secrets).
+> - **Unfinished / Next:** Phase 9 (Review rehearsal). Phase 10 (`[Extra]` Trivy `0.77.0` + HPA) is done; the HPA load test passed (2 → 5 → 2) and the Trivy commands were tested in a pod; the first full Jenkins run with the `Scan` stage still needs a push. Optional: Phase 11 (`[Bonus]` Sealed Secrets).
 > - **Known issues:** None (`kubeEtcd` and `kubeProxy` disabled as planned since they bind to `127.0.0.1` in Minikube; Elasticsearch `xpack.security.enabled: false` is lab-only and restricted by NetworkPolicy in `logging`).
 
 ---
@@ -722,7 +722,7 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
 
 ### Phase 10: [Extra] Trivy and HPA
 
-- [ ] **10.1 Trivy in the pipeline:**
+- [x] **10.1 Trivy in the pipeline:**
   - Add a `trivy` container to the pod template.
   - Add a `Scan` stage **after Build & Push and before Deploy**:
     - `trivy image --insecure --severity HIGH,CRITICAL --exit-code 0 registry.kube-system.svc.cluster.local/backend:${SHA}` (log only)
@@ -731,10 +731,10 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
   - Reuse Sherlock's `.trivyignore` approach: accepted findings, documented.
 
   **Check:** a clean run passes. Temporarily build from an old, vulnerable base image and confirm the pipeline stops **before** Deploy.
-- [ ] **10.2 HPA** in `manifests/autoscaling/frontend-hpa.yaml` (`autoscaling/v2`):
+- [x] **10.2 HPA** in `manifests/autoscaling/frontend-hpa.yaml` (`autoscaling/v2`):
   - `minReplicas: 2`, `maxReplicas: 5`, CPU `averageUtilization: 50` (against the 20m request)
   - `behavior.scaleDown.stabilizationWindowSeconds: 60`, so the scale-down shows within the demo
-- [ ] **10.3** Load test: start 3 busybox pods that loop `wget -qO- --header "Host: app.chronicles.test" http://ingress-nginx-controller.ingress-nginx.svc/`. Going through ingress respects the NetworkPolicy.
+- [x] **10.3** Load test: start 3 busybox pods that loop `wget -qO- --header "Host: app.chronicles.test" http://ingress-nginx-controller.ingress-nginx.svc/`. Going through ingress respects the NetworkPolicy.
   **Check:** `kubectl get hpa -n app -w` shows the replicas rising to 3–5. Delete the load pods, and within about 1–2 minutes the count returns to 2.
   - The Deployment keeps `replicas: 2`, so the review sees "2 at startup". Each `kubectl apply` resets it to 2, then the HPA adjusts it.
 

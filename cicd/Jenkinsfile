@@ -54,6 +54,18 @@ spec:
         limits:
           cpu: 1000m
           memory: 1536Mi
+    # [Extra] Image scanner; fits the cicd quota (controller + this pod = 7.5Gi of 8Gi limits)
+    - name: trivy
+      image: aquasec/trivy:0.77.0
+      command: ["sleep"]
+      args: ["99d"]
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 1000m
+          memory: 1Gi
     - name: kubectl
       image: alpine/k8s:1.37.0
       command: ["sleep"]
@@ -128,6 +140,28 @@ spec:
               --dockerfile=${WORKSPACE}/app/frontend/Dockerfile \
               --destination=registry.kube-system.svc.cluster.local/frontend:${env.SHA} \
               --insecure
+          """
+        }
+      }
+    }
+
+    // [Extra] Scan before Deploy: HIGH+CRITICAL are logged, unaccepted CRITICAL stops the pipeline
+    stage('Scan') {
+      steps {
+        container('trivy') {
+          sh """
+            set -e
+            # Download the vulnerability DB once, then reuse it for all four scans
+            trivy image --download-db-only --no-progress
+            for IMG in backend frontend; do
+              REF=registry.kube-system.svc.cluster.local/\${IMG}:${env.SHA}
+              echo "==> Scanning \${REF}"
+              # --insecure: the in-cluster registry is plain HTTP; --image-src remote: no Docker daemon here
+              trivy image --insecure --image-src remote --skip-db-update --no-progress \
+                --severity HIGH,CRITICAL --exit-code 0 "\${REF}"
+              trivy image --insecure --image-src remote --skip-db-update --no-progress \
+                --severity CRITICAL --exit-code 1 --ignorefile .trivyignore "\${REF}"
+            done
           """
         }
       }

@@ -80,6 +80,8 @@ kubectl apply -f "${REPO_ROOT}/manifests/storage/jenkins-pv.yaml"
 # App, CI/CD, Monitoring dashboards & alert rules
 kubectl apply -f "${REPO_ROOT}/manifests/backend/"
 kubectl apply -f "${REPO_ROOT}/manifests/frontend/"
+# [Extra] HPA keeps the frontend between 2 and 5 pods based on CPU
+kubectl apply -f "${REPO_ROOT}/manifests/autoscaling/"
 kubectl apply -f "${REPO_ROOT}/manifests/cicd/"
 kubectl apply -f "${REPO_ROOT}/manifests/monitoring/dashboards/"
 kubectl apply -f "${REPO_ROOT}/manifests/monitoring/alerts/"
