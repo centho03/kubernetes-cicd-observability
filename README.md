@@ -95,7 +95,7 @@ If cluster secrets are not yet created, `up.sh` runs `scripts/create-secrets.sh`
 | **Kibana** | `http://kibana.chronicles.test` | None (lab-only, local VM network) |
 
 ### CI/CD Pipeline & Rollback
-- Jenkins polls the Git repository every 2 minutes and runs `cicd/Jenkinsfile` in a throwaway Kubernetes agent pod (`Checkout -> Quality -> Build & Push (Kaniko) -> Deploy -> Smoke`).
+- Jenkins polls the Git repository every 2 minutes and runs `cicd/Jenkinsfile` in a throwaway Kubernetes agent pod (`Checkout -> Quality -> Build & Push (Kaniko) -> Scan (Trivy) -> Deploy -> Smoke`). The Scan stage logs HIGH and CRITICAL findings and stops the pipeline before Deploy on any CRITICAL finding not accepted in `.trivyignore`.
 - **Rollback demo:** Trigger the job with parameter `BREAK_DEPLOY=true` to deploy a non-existent tag; `maxUnavailable: 0` keeps existing pods serving while the `post { failure }` stage automatically runs `kubectl -n app rollout undo`.
 
 ### Alerting & Stress Tests
@@ -120,6 +120,8 @@ Beyond the core requirements, this setup includes:
 - **Resource Governance:** `LimitRange` and `ResourceQuota` enforced in `app` and `cicd`, plus `Guaranteed` QoS (equal CPU/memory requests and limits) on Elasticsearch StatefulSets so stress tests evict `BestEffort` pods before logging storage.
 - **Defense-in-Depth Network Segmentation:** Default-deny ingress Calico `NetworkPolicy` in both `app` and `logging` (explicitly isolating Elasticsearch `:9200`/`:9300`, Kibana `:5601`, and Prometheus scrape ports).
 - **Daemonless CI/CD (Kaniko, no privileged mode) with Automatic Rollback:** Jenkins runs ephemeral Kubernetes agent pods using Kaniko (no Docker-in-Docker or privileged mode), least-privilege RBAC (`jenkins` vs. `jenkins-deployer`), a smoke-test stage verifying load balancing across both frontend replicas, and automatic `kubectl rollout undo` on failure (demonstrable via the `BREAK_DEPLOY=true` job parameter).
+- **Image Scanning Before Deploy (Trivy):** a `Scan` stage runs `aquasec/trivy:0.77.0` in the agent pod against the exact SHA-tagged images in the in-cluster registry. HIGH and CRITICAL findings are logged; unaccepted CRITICAL findings fail the build so Deploy never starts. Accepted CVEs are documented in `.trivyignore`.
+- **Frontend Autoscaling (HPA):** `manifests/autoscaling/frontend-hpa.yaml` scales the frontend between 2 and 5 replicas at 50% CPU of its request (`autoscaling/v2`, 60 s scale-down window), using the `metrics-server` addon. The Deployment keeps `replicas: 2`, so the app still starts with 2 frontend pods.
 - **Silence-Aware Log Alerting:** Adds `FluentBitNoContainerLogs` alongside `FluentBitOutputErrors` so misconfigured log paths that produce silence instead of errors still fire an alert.
 - **One-Command Reproducible Bring-Up:** `scripts/up.sh` pins Jenkins and Helm chart versions via `scripts/versions.env` (with Elasticsearch, Kibana, and app images pinned in manifests/Dockerfiles), verifies readiness, and automatically imports Kibana dashboards (`manifests/logging/kibana/dashboards.ndjson`).
 
@@ -133,6 +135,7 @@ cluster-chronicles/
 ├── cicd/                     # Jenkinsfile & custom Jenkins Dockerfile + plugins.txt
 ├── docs/                     # architecture.md, alerting.md, lessons-learned.md
 ├── manifests/
+│   ├── autoscaling/          # Frontend HorizontalPodAutoscaler (2–5 replicas)
 │   ├── backend/              # Deployment, Service, ServiceMonitor
 │   ├── cicd/                 # Jenkins RBAC, PVC, JCasC ConfigMap, Deployment, Service, Ingress
 │   ├── frontend/             # ConfigMap, Deployment, Service, Ingress
@@ -142,7 +145,8 @@ cluster-chronicles/
 │   ├── security/             # NetworkPolicies, LimitRanges, ResourceQuotas
 │   └── storage/              # Static PV for Jenkins
 ├── scripts/                  # versions.env, up.sh, down.sh, create-secrets.sh
-└── tests/                    # stress-ng image & alert test manifests/scripts
+├── tests/                    # stress-ng image & alert test manifests/scripts
+└── .trivyignore              # Accepted CVEs for the pipeline's Trivy scan (empty)
 ```
 
 ---
