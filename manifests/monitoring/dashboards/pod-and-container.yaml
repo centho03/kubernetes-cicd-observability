@@ -62,8 +62,8 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (container) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$pod\", container=~\"$container\", container!=\"\", container!=\"POD\"}[5m]))",
-              "legendFormat": "usage {{container}}"
+              "expr": "max by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$pod\"}[5m]))",
+              "legendFormat": "usage {{pod}}"
             },
             {
               "refId": "B",
@@ -89,8 +89,8 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (container) (container_memory_working_set_bytes{namespace=\"$namespace\", pod=~\"$pod\", container=~\"$container\", container!=\"\", container!=\"POD\"})",
-              "legendFormat": "working_set {{container}}"
+              "expr": "max by (pod) (container_memory_working_set_bytes{namespace=\"$namespace\", pod=~\"$pod\"})",
+              "legendFormat": "working_set {{pod}}"
             },
             {
               "refId": "B",
