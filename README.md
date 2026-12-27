@@ -82,9 +82,9 @@ flowchart LR
 
 For deeper design details, see:
 - [docs/architecture.md](docs/architecture.md) — cluster layout, networking, storage, security, and CI/CD flow
-- [docs/alerting.md](docs/alerting.md) — alert rules, Alertmanager routing/inhibition, and the review-safe test runbook
+- [docs/alerting.md](docs/alerting.md) — alert rules, Alertmanager routing/inhibition, and the alert test runbook
 - [docs/lessons-learned.md](docs/lessons-learned.md) — VM-to-Kubernetes trade-offs, Minikube limits, and pitfalls solved
-- [docs/reviewer-notes.md](docs/reviewer-notes.md) — short explanations of the Kubernetes concepts used here, each linked to the file that shows it
+- [docs/design-faq.md](docs/design-faq.md) — short explanations of the Kubernetes concepts used here, each linked to the file that shows it
 - [plan.md](plan.md) — the phase-by-phase build plan
 
 ---
@@ -93,7 +93,7 @@ For deeper design details, see:
 
 - **OS:** Linux with hardware virtualization (KVM + `libvirtd`)
   - Packages: `qemu-system-x86`, `libvirt-daemon-system`, `libvirt-clients` (user added to `libvirt` and `kvm` groups)
-  - **Fallback driver:** VirtualBox (`--driver=virtualbox`), though KVM is strongly recommended for lower RAM overhead during screen sharing. Do not run KVM and VirtualBox VMs simultaneously.
+  - **Fallback driver:** VirtualBox (`--driver=virtualbox`), though KVM is strongly recommended for lower RAM overhead. Do not run KVM and VirtualBox VMs simultaneously.
 - **VM allocation:** 6 vCPUs, 9 GB RAM (`9216 MB`), 40 GB sparse disk
 - **CLI tools:** `minikube`, `kubectl`, `helm`, `k9s` (recommended terminal viewer, ~50 MB RAM)
 
@@ -195,7 +195,7 @@ Beyond the core requirements, this setup includes:
 kubernetes-cicd-observability/
 ├── app/                      # FastAPI backend & React/nginx frontend (non-root, /metrics)
 ├── cicd/                     # Jenkinsfile & custom Jenkins Dockerfile + plugins.txt
-├── docs/                     # architecture.md, alerting.md, lessons-learned.md, reviewer-notes.md, images/
+├── docs/                     # architecture.md, alerting.md, lessons-learned.md, design-faq.md, images/
 ├── manifests/
 │   ├── autoscaling/          # Frontend HorizontalPodAutoscaler (2–5 replicas)
 │   ├── backend/              # Deployment, Service, ServiceMonitor

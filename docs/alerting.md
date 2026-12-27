@@ -32,7 +32,7 @@ Prometheus (evaluates PrometheusRule every 30s)
 | `FluentBitOutputErrors` | Output errors or failed retries > 0 in 5m | `1m` | `warning` |
 | `FluentBitNoContainerLogs` | `tail.*` input record rate == 0 over 5m (catches wrong log path) | `5m` | `warning` |
 
-## 3. Review-Safe Test Runbook
+## 3. Alert Test Runbook
 
 All load runs **inside the Minikube VM** (in namespace `stress-tests` or via `minikube ssh`), never on the host laptop. Run one heavy test at a time and clean up after each. After each cleanup, check that the alert is gone from `http://prometheus.k8s-observability.test/alerts` before moving on.
 

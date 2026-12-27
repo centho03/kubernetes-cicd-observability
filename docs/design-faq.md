@@ -1,10 +1,6 @@
-# Reviewer Notes
+# Design FAQ
 
-These notes answer the **explanation** items of the review checklist (`Testing.md`). Item numbers match the checklist, so item 21 here is item 21 there.
-
-Each answer links to the file in this repo that backs it up, so you can check it against the real config. Feel free to ask about any of them during the review.
-
-Items that need a **demonstration** are not in these notes: they are shown live during the review.
+Short answers to common questions about this project: how the Kubernetes pieces work, and why they are set up this way. Most answers link to the file that shows it, and many include a command to check it yourself.
 
 All commands assume the `minikube` context: `kubectl config current-context` should print `minikube`.
 
@@ -16,20 +12,20 @@ Click a number to jump to its answer.
 
 | # | Topic | # | Topic |
 |---|---|---|---|
-| [1](#1-kubernetes-architecture-components) | Architecture components | [19](#19-why-persistent-storage-matters) | Why persistent storage |
-| [2](#2-kubernetes-vs-traditional-vm-deployments) | Kubernetes vs VMs | [21](#21-access-modes-rwo-rox-rwx) | Access modes (RWO, ROX, RWX) |
-| [3](#3-purpose-and-benefits-of-namespaces) | Namespaces | [22](#22-data-loss-when-pods-move-to-another-node) | Data loss when pods move |
-| [4](#4-deployment-vs-statefulset) | Deployment vs StatefulSet | [24](#24-choice-of-cicd-tool) | Choice of CI/CD tool |
-| [5](#5-kubernetes-networking-model) | Networking model | [27](#27-rolling-updates-failed-deployments-and-rollback) | Rolling updates and rollback |
-| [6](#6-kube-proxy-and-service-load-balancing) | kube-proxy | [33](#33-log-rotation-and-retention-in-efk) | Log rotation and retention |
-| [7](#7-kubernetes-operators) | Operators | [35](#35-defining-alert-rules-and-routing-through-alertmanager) | Alert rules and Alertmanager |
-| [8](#8-minikube-limitations-vs-production) | Minikube vs production | [46](#46-rbac) | RBAC |
-| [9](#9-probes-readiness-liveness-startup) | Probes | [47](#47-network-segmentation) | Network segmentation |
-| [10](#10-resource-requests-and-limits-and-exceeding-memory) | Requests and limits | [48](#48-kubernetes-secrets-for-sensitive-data) | Kubernetes Secrets |
-| [11](#11-init-containers) | Init containers | [52](#52-debugging-a-pod-in-crashloopbackoff) | CrashLoopBackOff debugging |
-| [17](#17-network-policies) | Network policies | [53](#53-pods-stuck-in-pending-due-to-insufficient-resources) | Pending pod debugging |
-| [18](#18-clusterip-vs-nodeport-vs-loadbalancer) | Service types | [57](#57-image-scanning-with-trivy-in-the-pipeline) | Image scanning (Quality) |
-| | | [59](#59-hpa-and-the-frontend-deployment) | HPA (Quality) |
+| [1](#1-kubernetes-architecture-components) | Kubernetes architecture components | [15](#15-access-modes-rwo-rox-rwx) | Access modes (RWO, ROX, RWX) |
+| [2](#2-kubernetes-vs-traditional-vm-deployments) | Kubernetes vs traditional VM deployments | [16](#16-data-loss-when-pods-move-to-another-node) | Data loss when pods move to another node |
+| [3](#3-purpose-and-benefits-of-namespaces) | Purpose and benefits of namespaces | [17](#17-choice-of-cicd-tool) | Choice of CI/CD tool |
+| [4](#4-deployment-vs-statefulset) | Deployment vs StatefulSet | [18](#18-rolling-updates-failed-deployments-and-rollback) | Rolling updates, failed deployments and rollback |
+| [5](#5-kubernetes-networking-model) | Kubernetes networking model | [19](#19-log-rotation-and-retention-in-efk) | Log rotation and retention in EFK |
+| [6](#6-kube-proxy-and-service-load-balancing) | kube-proxy and Service load balancing | [20](#20-defining-alert-rules-and-routing-through-alertmanager) | Defining alert rules and routing through Alertmanager |
+| [7](#7-kubernetes-operators) | Kubernetes Operators | [21](#21-rbac) | RBAC |
+| [8](#8-minikube-limitations-vs-production) | Minikube limitations vs production | [22](#22-network-segmentation) | Network segmentation |
+| [9](#9-probes-readiness-liveness-startup) | Probes (readiness, liveness, startup) | [23](#23-kubernetes-secrets-for-sensitive-data) | Kubernetes Secrets for sensitive data |
+| [10](#10-resource-requests-and-limits-and-exceeding-memory) | Resource requests and limits, and exceeding memory | [24](#24-debugging-a-pod-in-crashloopbackoff) | Debugging a pod in CrashLoopBackOff |
+| [11](#11-init-containers) | Init containers | [25](#25-pods-stuck-in-pending-due-to-insufficient-resources) | Pods stuck in Pending due to insufficient resources |
+| [12](#12-network-policies) | Network policies | [26](#26-image-scanning-with-trivy-in-the-pipeline) | Image scanning with Trivy in the pipeline |
+| [13](#13-clusterip-vs-nodeport-vs-loadbalancer) | ClusterIP vs NodePort vs LoadBalancer | [27](#27-hpa-and-the-frontend-deployment) | HPA and the frontend deployment |
+| [14](#14-why-persistent-storage-matters) | Why persistent storage matters |  |  |
 
 ---
 
@@ -160,7 +156,7 @@ Init containers run to completion, one after another, before the main containers
 
 **Source:** `initContainers:` in [manifests/frontend/deployment.yaml](../manifests/frontend/deployment.yaml) and [manifests/cicd/jenkins.yaml](../manifests/cicd/jenkins.yaml).
 
-### 17. Network policies
+### 12. Network policies
 
 Calico enforces NetworkPolicies on this cluster. The pattern is **default-deny ingress, then explicit allows**:
 
@@ -181,7 +177,7 @@ Calico enforces NetworkPolicies on this cluster. The pattern is **default-deny i
 **Source:** [manifests/security/app-networkpolicies.yaml](../manifests/security/app-networkpolicies.yaml) and [manifests/security/logging-networkpolicies.yaml](../manifests/security/logging-networkpolicies.yaml).
 **Check:** `kubectl -n default run np-test --rm -it --image=busybox:1.36 --restart=Never -- wget -qO- -T 3 http://backend.app:8080/health`. This times out because the backend only accepts traffic from the frontend and from monitoring.
 
-### 18. ClusterIP vs NodePort vs LoadBalancer
+### 13. ClusterIP vs NodePort vs LoadBalancer
 
 | Type | What it does |
 |---|---|
@@ -193,11 +189,11 @@ Calico enforces NetworkPolicies on this cluster. The pattern is **default-deny i
 
 **Source:** [manifests/frontend/service.yaml](../manifests/frontend/service.yaml) and [manifests/backend/service.yaml](../manifests/backend/service.yaml).
 
-### 19. Why persistent storage matters
+### 14. Why persistent storage matters
 
 A container's filesystem disappears with the pod. Jenkins job history, the Prometheus time-series database and the Elasticsearch indices all have to survive restarts and redeploys, so each one sits on a PersistentVolume.
 
-### 21. Access modes (RWO, ROX, RWX)
+### 15. Access modes (RWO, ROX, RWX)
 
 | Mode | Meaning |
 |---|---|
@@ -209,7 +205,7 @@ A container's filesystem disappears with the pod. Jenkins job history, the Prome
 
 **Source:** [manifests/storage/jenkins-pv.yaml](../manifests/storage/jenkins-pv.yaml) and `strategy:` in [manifests/cicd/jenkins.yaml](../manifests/cicd/jenkins.yaml).
 
-### 22. Data loss when pods move to another node
+### 16. Data loss when pods move to another node
 
 With `hostPath` storage the data stays on the old node, so a pod rescheduled elsewhere starts with an empty disk. Ways to handle it:
 
@@ -219,7 +215,7 @@ With `hostPath` storage the data stays on the old node, so a pod rescheduled els
 - **Backups and snapshots:** Elasticsearch snapshots, Velero.
 - **Node affinity**, if the data must stay on local disk.
 
-### 24. Choice of CI/CD tool
+### 17. Choice of CI/CD tool
 
 Jenkins, running in the `cicd` namespace. Reasons:
 
@@ -232,16 +228,16 @@ Jenkins, running in the `cicd` namespace. Reasons:
 
 **Source:** [cicd/Jenkinsfile](../cicd/Jenkinsfile) and [manifests/cicd/jenkins-casc-configmap.yaml](../manifests/cicd/jenkins-casc-configmap.yaml).
 
-### 27. Rolling updates, failed deployments and rollback
+### 18. Rolling updates, failed deployments and rollback
 
 - Both app Deployments use `RollingUpdate` with `maxSurge: 1, maxUnavailable: 0`. A new pod must pass its readiness probe before an old pod is removed, so a broken image never becomes ready and the old pods keep serving.
 - The pipeline runs `kubectl rollout status --timeout=120s`. If that or the smoke test fails, `post { failure }` runs `kubectl rollout undo` automatically.
 - A `kubernetes.io/change-cause` annotation (build number and Git SHA) makes `kubectl rollout history` readable.
 
 **Source:** `strategy:` in [manifests/backend/deployment.yaml](../manifests/backend/deployment.yaml), and the `Deploy` stage and `post` block in [cicd/Jenkinsfile](../cicd/Jenkinsfile).
-**Live:** shown during the review by running the Jenkins job with `BREAK_DEPLOY=true`.
+**Try it:** run the Jenkins job with `BREAK_DEPLOY=true`.
 
-### 33. Log rotation and retention in EFK
+### 19. Log rotation and retention in EFK
 
 Several layers stop logs from filling the disk:
 
@@ -262,7 +258,7 @@ Several layers stop logs from filling the disk:
 **Source:** [manifests/logging/es-setup-job.yaml](../manifests/logging/es-setup-job.yaml) (ILM policy and index template) and [manifests/logging/fluent-bit-values.yaml](../manifests/logging/fluent-bit-values.yaml).
 **Check:** `kubectl -n logging exec es-master-0 -- curl -s localhost:9200/_ilm/policy/logs-7d?pretty`
 
-### 35. Defining alert rules and routing through Alertmanager
+### 20. Defining alert rules and routing through Alertmanager
 
 1. **Rule:** each alert is a `PrometheusRule` with a PromQL `expr` and a `for` duration. Short spikes don't fire.
 2. **Prometheus** evaluates the rules every 30s. An alert goes Pending, then Firing once `for` has passed, then it is sent to Alertmanager.
@@ -276,7 +272,7 @@ Several layers stop logs from filling the disk:
 
 **Source:** [manifests/monitoring/alerts/cluster-alerts.yaml](../manifests/monitoring/alerts/cluster-alerts.yaml) (rules), the `alertmanager:` section of [manifests/monitoring/kube-prometheus-stack-values.yaml](../manifests/monitoring/kube-prometheus-stack-values.yaml) (routing), and [alerting.md](alerting.md).
 
-### 46. RBAC
+### 21. RBAC
 
 Each identity gets only what it needs (least privilege):
 
@@ -295,22 +291,22 @@ kubectl auth can-i patch deployments -n monitoring --as=system:serviceaccount:ci
 kubectl auth can-i get secrets -n cicd             --as=system:serviceaccount:cicd:jenkins-deployer   # no
 ```
 
-### 47. Network segmentation
+### 22. Network segmentation
 
 Segmentation has two layers:
 
 - **Namespaces** split the cluster into zones: app, CI/CD, monitoring, logging and tests.
 - **NetworkPolicies** apply default-deny ingress in `app` and `logging`, then allow only the arrows in the architecture diagram.
 
-Example: nothing outside `logging` can reach Elasticsearch directly. Kibana is reachable only through the Ingress controller. Details and test command are in item 17.
+Example: nothing outside `logging` can reach Elasticsearch directly. Kibana is reachable only through the Ingress controller. Details and a test command are in question 12.
 
-### 48. Kubernetes Secrets for sensitive data
+### 23. Kubernetes Secrets for sensitive data
 
 - A Secret is stored **base64-encoded, which is encoding, not encryption**. Its protection comes from RBAC and from never committing it to Git.
 - In production you would add encryption at rest, or a tool such as Sealed Secrets, SOPS or Vault.
 - Here, all 4 Secrets are created by [scripts/create-secrets.sh](../scripts/create-secrets.sh), which reads each value as hidden input. The values are never written to disk or to Git.
 
-### 52. Debugging a pod in CrashLoopBackOff
+### 24. Debugging a pod in CrashLoopBackOff
 
 1. `kubectl get pods`: RESTARTS keeps climbing and the status is `CrashLoopBackOff`.
 2. `kubectl describe pod <pod>`: check `Last State: Terminated`, the **exit code** and the reason. Events show the back-off growing (10s, 20s, 40s, up to 5 min).
@@ -321,9 +317,9 @@ Example: nothing outside `logging` can reach Elasticsearch directly. Kibana is r
    - Exit 143: SIGTERM.
    - Also check for a liveness probe that is too strict.
 
-**Live:** a CrashLoopBackOff pod appears during the pod-restart alert test in the review.
+**Try it:** the pod-restart alert test in [alerting.md](alerting.md) creates one.
 
-### 53. Pods stuck in Pending due to insufficient resources
+### 25. Pods stuck in Pending due to insufficient resources
 
 1. `kubectl describe pod <pod>`: Events show `FailedScheduling: 0/1 nodes are available: 1 Insufficient cpu`.
 2. `kubectl describe node` (the *Allocated resources* section) and `kubectl top nodes`: see what is already reserved.
@@ -331,13 +327,9 @@ Example: nothing outside `logging` can reach Elasticsearch directly. Kibana is r
 
 Other causes of Pending: an unbound PVC, taints, or a nodeSelector that matches no node. A quota block looks different: the pod is never created, and a `FailedCreate` event appears on the ReplicaSet.
 
-**Live:** a Pending pod appears during the Pending alert test in the review.
+**Try it:** the Pending alert test in [alerting.md](alerting.md) creates one.
 
----
-
-## Quality items
-
-### 57. Image scanning with Trivy in the pipeline
+### 26. Image scanning with Trivy in the pipeline
 
 **Purpose:** catch known vulnerabilities (CVEs) in the images *before* they run in the cluster. Kaniko builds the images, Trivy checks every OS package and library in them against a vulnerability database, and a bad image never reaches Deploy.
 
@@ -357,9 +349,9 @@ Other causes of Pending: an unbound PVC, taints, or a nodeSelector that matches 
 **Trade-offs:** the database download adds time and network use to every build (a cache volume would fix that). Blocking on HIGH as well would be stricter, but it would block most builds on base-image issues we can't fix ourselves.
 
 **Source:** the `trivy` container and the `Scan` stage in [cicd/Jenkinsfile](../cicd/Jenkinsfile).
-**Live:** the `Scan` stage output in the Jenkins build log (item 58).
+**Check:** the `Scan` stage output in the Jenkins build log.
 
-### 59. HPA and the frontend deployment
+### 27. HPA and the frontend deployment
 
 A HorizontalPodAutoscaler (HPA) changes the number of replicas of a Deployment based on a metric.
 
@@ -367,8 +359,8 @@ A HorizontalPodAutoscaler (HPA) changes the number of replicas of a Deployment b
 - **Metric:** CPU at `averageUtilization: 50`. This is a percentage of the container's CPU **request** (20m), so the HPA adds pods when the average pod uses more than about 10m. The init container doesn't count.
 - **How it works:** `metrics-server` collects the CPU use of each pod from the kubelets. About every 15 s, the HPA controller computes `desired = ceil(current × currentUsage / target)` and sets `spec.replicas` on the Deployment. The ReplicaSet then creates or removes pods, and the frontend Service sends traffic to the new pods as soon as they pass their readiness probe.
 - **Scale-down:** `behavior.scaleDown.stabilizationWindowSeconds: 60` (the default is 300) waits for 60 s of low load before it removes pods. This stops the replica count from bouncing up and down.
-- **Interaction with `replicas: 2`:** the Deployment still says `replicas: 2`, so the app starts with 2 replicas (item 14). After that the HPA owns the count. Running `kubectl apply` on the Deployment resets it to 2 for a moment, and then the HPA corrects it. In production you would remove `replicas` from the manifest once an HPA manages it.
+- **Interaction with `replicas: 2`:** the Deployment still says `replicas: 2`, so the app starts with 2 replicas. After that the HPA owns the count. Running `kubectl apply` on the Deployment resets it to 2 for a moment, and then the HPA corrects it. In production you would remove `replicas` from the manifest once an HPA manages it.
 - **Limits:** 5 frontend pods plus 1 backend pod stay under the `app` ResourceQuota (`pods: 10`), and every new pod gets the same requests and limits as the first two.
 
 **Source:** [manifests/autoscaling/frontend-hpa.yaml](../manifests/autoscaling/frontend-hpa.yaml).
-**Live (item 60):** start 3 busybox pods that loop `wget` through the Ingress, and watch `kubectl get hpa -n app -w`. The replicas go from 2 to 5 in about 1 minute, and back to 2 about 2–3 minutes after the load pods are deleted.
+**Try it:** start 3 busybox pods that loop `wget` through the Ingress, and watch `kubectl get hpa -n app -w`. The replicas go from 2 to 5 in about 1 minute, and back to 2 about 2–3 minutes after the load pods are deleted.

@@ -54,7 +54,7 @@ spec:
         limits:
           cpu: 1000m
           memory: 1536Mi
-    # [Extra] Image scanner; fits the cicd quota (controller + this pod = 7.5Gi of 8Gi limits)
+    # Image scanner; fits the cicd quota (controller + this pod = 7.5Gi of 8Gi limits)
     - name: trivy
       image: aquasec/trivy:0.77.0
       command: ["sleep"]
@@ -145,7 +145,7 @@ spec:
       }
     }
 
-    // [Extra] Scan before Deploy: HIGH+CRITICAL are logged, unaccepted CRITICAL stops the pipeline
+    // Scan before Deploy: HIGH+CRITICAL are logged, unaccepted CRITICAL stops the pipeline
     stage('Scan') {
       steps {
         container('trivy') {

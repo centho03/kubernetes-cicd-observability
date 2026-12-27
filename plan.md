@@ -7,13 +7,13 @@ Move the Infrastructure Insight app (FastAPI backend and React/nginx frontend) a
 - **CI/CD:** Jenkins inside the cluster. It builds images with Kaniko, pushes them to the in-cluster registry and deploys with `kubectl`.
 - **Observability:** kube-prometheus-stack (Prometheus, Alertmanager, Grafana) and EFK (Elasticsearch, Fluent Bit, Kibana). Alerts go to Discord.
 
-**Rule:** do the mandatory phases (0–9) in order. The **[Extra]** phase 10 (Trivy, HPA) and the **[Bonus]** phase 11 (Sealed Secrets) only add Quality points and never block the review.
+**Order:** phases 0–8 build the core system, in order. Phase 9 (Trivy, HPA) and the optional phase 10 (Sealed Secrets) build on top of it.
 
-> **Current state (after Phase 10):**
-> - **Completed:** Phases 0, 1, 2, 3, 4, 5, 6, 7, 8, and 10 (`[Extra]`).
+> **Current state (after Phase 9):**
+> - **Completed:** Phases 0 to 9.
 > - **Running:** Freshly rebuilt Minikube cluster (`kvm2`, Calico CNI, `ingress`, `registry`, `metrics-server`) verified from scratch via `./scripts/down.sh --delete && ./scripts/up.sh`: `app` namespace (`backend` ×1, `frontend` ×2, Services, Ingress `app.k8s-observability.test`, NetworkPolicies, `LimitRange` + `ResourceQuota`, `ServiceMonitor` `backend`); static PV `jenkins-pv` (`5Gi`, `RWO`, `Retain`, `manual`, `/data/jenkins-home`) Bound to `cicd/jenkins-pvc`; `cicd` namespace (Jenkins `2.541.3-lts-jdk21`, JCasC ConfigMap, RBAC `jenkins` + `jenkins-deployer`, Service, Ingress `jenkins.k8s-observability.test`, `LimitRange` + `ResourceQuota` `8Gi`/`7` CPU); `monitoring` namespace (`kps` Helm release `kube-prometheus-stack-96.3.0`, Prometheus `5Gi` PVC, Grafana `1Gi` PVC, Alertmanager `1Gi` PVC with `alertmanager-discord` mounted as volume + Discord default/critical receivers + grouping/throttling/inhibition, Operator, `kube-state-metrics`, `node-exporter`, Ingresses `prometheus.k8s-observability.test`, `grafana.k8s-observability.test`, `alertmanager.k8s-observability.test`, 3 dashboard ConfigMaps, `PrometheusRule` `cluster-alerts` with 9+1 alerts); `logging` namespace (`es-master-0` + `es-data-0` StatefulSets `8.19.26` green with 2× `5Gi` PVCs and `Guaranteed` QoS, `es-setup` Job with ILM `logs-7d` + `logs-template`, Kibana `8.19.26` + Ingress `kibana.k8s-observability.test` + 3 dashboards auto-imported by `up.sh`, Fluent Bit Helm release `fluent/fluent-bit` `0.59.0` DaemonSet + `ServiceMonitor`, `es-exporter` Helm release `prometheus-elasticsearch-exporter` `8.3.0` + `ServiceMonitor`, `logging` default-deny + allow NetworkPolicies); `stress-ng:local` image loaded in Minikube and alert test files in `tests/alerts/`; Secrets in `cicd` (`jenkins-admin`, `git-credentials`) and `monitoring` (`grafana-admin`, `alertmanager-discord`).
-> - **Changes from original plan:** Phase 5: `kube-prometheus-stack` pinned to `96.3.0` / `v0.95.2`. Phase 6: Minikube stores systemd journals in `/run/log/journal` (not `/var/log/journal`), so `fluent-bit-values.yaml` adds a read-only hostPath mount for `/run/log/journal`; `fluent/fluent-bit` pinned to `0.59.0`, `prometheus-elasticsearch-exporter` pinned to `8.3.0`; Elasticsearch pods set equal CPU (`500m`) and memory (`896Mi`, later raised to `1152Mi`) requests/limits for true `Guaranteed` QoS. Phase 7: added `tests/alerts/fluent-bit-wrong-path-values.yaml` alongside `fluent-bit-broken-values.yaml` to test `FluentBitNoContainerLogs` cleanly; stress pod files named `node-cpu-stress.yaml`, `node-memory-stress.yaml`, and `container-memory-stress.yaml`. Phase 8: `cicd` ResourceQuota set to `limits.memory: 8Gi` / `limits.cpu: "7"` (above the 7Gi/6 minimum for Phase 10 Trivy headroom); `logging` NetworkPolicy also explicitly allows TCP `9300` between Elasticsearch pods for cluster transport; `scripts/up.sh` installs `kube-prometheus-stack` before applying `manifests/backend/` and `manifests/monitoring/alerts/` so CRDs exist on a clean rebuild, and imports Kibana dashboards via `curl --resolve` through `ingress-nginx`.
-> - **Unfinished / Next:** Phase 9 (Review rehearsal). Phase 10 (`[Extra]` Trivy `0.77.0` + HPA) is done: the HPA load test passed (2 → 5 → 2), and Jenkins build #6 ran Checkout → Quality → Build & Push → Scan → Deploy → Smoke green (Scan ~11 s, 0 CRITICAL in both images). Optional: Phase 11 (`[Bonus]` Sealed Secrets).
+> - **Changes from original plan:** Phase 5: `kube-prometheus-stack` pinned to `96.3.0` / `v0.95.2`. Phase 6: Minikube stores systemd journals in `/run/log/journal` (not `/var/log/journal`), so `fluent-bit-values.yaml` adds a read-only hostPath mount for `/run/log/journal`; `fluent/fluent-bit` pinned to `0.59.0`, `prometheus-elasticsearch-exporter` pinned to `8.3.0`; Elasticsearch pods set equal CPU (`500m`) and memory (`896Mi`, later raised to `1152Mi`) requests/limits for true `Guaranteed` QoS. Phase 7: added `tests/alerts/fluent-bit-wrong-path-values.yaml` alongside `fluent-bit-broken-values.yaml` to test `FluentBitNoContainerLogs` cleanly; stress pod files named `node-cpu-stress.yaml`, `node-memory-stress.yaml`, and `container-memory-stress.yaml`. Phase 8: `cicd` ResourceQuota set to `limits.memory: 8Gi` / `limits.cpu: "7"` (above the 7Gi/6 minimum for Phase 9 Trivy headroom); `logging` NetworkPolicy also explicitly allows TCP `9300` between Elasticsearch pods for cluster transport; `scripts/up.sh` installs `kube-prometheus-stack` before applying `manifests/backend/` and `manifests/monitoring/alerts/` so CRDs exist on a clean rebuild, and imports Kibana dashboards via `curl --resolve` through `ingress-nginx`.
+> - **Unfinished / Next:** Phase 10 (Sealed Secrets, optional). Phase 9 (Trivy `0.77.0` + HPA) is done: the HPA load test passed (2 → 5 → 2), and Jenkins build #6 ran Checkout → Quality → Build & Push → Scan → Deploy → Smoke green (Scan ~11 s, 0 CRITICAL in both images).
 > - **Known issues:** None (`kubeEtcd` and `kubeProxy` disabled as planned since they bind to `127.0.0.1` in Minikube; Elasticsearch `xpack.security.enabled: false` is lab-only and restricted by NetworkPolicy in `logging`).
 
 ---
@@ -44,7 +44,7 @@ What the app does today:
   - `http_request_duration_seconds` (a histogram)
   - `app_metrics_served_total{responding_web_server}`: the custom metric
 
-**Decision:** swap the paths (Phase 0.5), so `/metrics` means what Kubernetes tools and reviewers expect:
+**Decision:** swap the paths (Phase 0.5), so `/metrics` means what Kubernetes tools expect:
 
 | Path after the change | Returns | Used by |
 |---|---|---|
@@ -66,18 +66,18 @@ The old registry (`192.168.56.15:5000`) lived on the `cicd` VM. It is replaced b
 | Network plugin (CNI) | `--cni=calico` | Minikube's default network plugin ignores NetworkPolicies, and Calico enforces them. It must be chosen at `minikube start`. |
 | Container runtime | `docker` (inside the VM) | `minikube image build` and `docker push` work inside the node |
 | Registry | Minikube `registry` addon | In-cluster, free, needs no account. Images keep coming "from a container registry". |
-| Ingress | Minikube `ingress` addon (ingress-nginx) | One command, and reachable at `minikube ip` on port 80 with a VM driver, so no `minikube tunnel` is needed. **Known limit:** Kubernetes retired ingress-nginx (announced November 2025, maintenance ended March 2026), so it gets no more security fixes. Acceptable for a laptop-only lab. A maintained drop-in is **Traefik** (Helm chart), which reads the same `Ingress` resources. Gateway API is the long-term successor, but it uses different resources than the task's "Ingress resource". |
-| Cluster viewer | **k9s** (terminal, ~50 MB RAM) during the review; Freelens optional while building | Freelens is an Electron app and uses roughly 0.5–1 GB of RAM, which competes with Discord. The task calls a Lens-like app "beneficial", not required. |
+| Ingress | Minikube `ingress` addon (ingress-nginx) | One command, and reachable at `minikube ip` on port 80 with a VM driver, so no `minikube tunnel` is needed. **Known limit:** Kubernetes retired ingress-nginx (announced November 2025, maintenance ended March 2026), so it gets no more security fixes. Acceptable for a laptop-only lab. A maintained drop-in is **Traefik** (Helm chart), which reads the same `Ingress` resources. Gateway API is the long-term successor, but it uses different resources than the standard `Ingress`. |
+| Cluster viewer | **k9s** (terminal, ~50 MB RAM); Freelens optional while building | Freelens is an Electron app and uses roughly 0.5–1 GB of RAM, which competes with the cluster on a laptop. |
 | Hostnames | `*.k8s-observability.test` in `/etc/hosts` | `.test` is reserved for testing. `.local` can clash with mDNS on Ubuntu. |
 | App manifests | Plain YAML | You must explain every line |
 | Monitoring | Helm chart `kube-prometheus-stack` with a values file in git | Too big to write by hand. The Prometheus **Operator** answers the Operators question. |
 | Logging | Elasticsearch and Kibana as plain YAML (2 StatefulSets). Fluent Bit and the Elasticsearch exporter from Helm charts. | Writing StatefulSets yourself teaches Deployment vs StatefulSet. Fluent Bit's chart handles node mounts and RBAC. |
 | Elasticsearch layout | `es-master` (1 pod: master and data) and `es-data` (1 pod: data only), index replicas = 1 | Stopping `es-data` gives a clean **yellow** without losing the master, the same design as the previous VM lab |
-| CI/CD | Jenkins (custom image with plugins, Configuration as Code), **written as plain manifests** | You already know Jenkins. Writing the ServiceAccount, Role and RoleBinding yourself is what the review asks about. |
+| CI/CD | Jenkins (custom image with plugins, Configuration as Code), **written as plain manifests** | Jenkins was already used in the VM lab. Writing the ServiceAccount, Role and RoleBinding by hand keeps the permissions explicit. |
 | Image builds in the pipeline | Kaniko, **one container per image** (`kaniko-backend`, `kaniko-frontend`) in the agent pod, no `--cleanup` | Builds without a Docker daemon or a privileged pod, and is allowed by the `baseline` Pod Security level of `cicd`. Kaniko builds by changing its own container's filesystem, so each image gets a fresh container. (`--cleanup` would also wipe Kaniko's working directory `/workspace`, and the next `sh` step in that container would fail to start.) Google archived Kaniko in 2025: pin the last release (`v1.23.2-debug`), or use Chainguard's fork. Rejected alternative: rootless BuildKit needs `seccomp` and `AppArmor` set to `Unconfined`, which `baseline` forbids. |
 | Pod Security | `app`: `restricted` (both app containers non-root). `cicd`: `baseline`. `monitoring`, `logging`, `stress-tests`: `privileged` | Set when the namespaces are created (Phase 2.1), so every manifest is checked from the first `apply` |
 | Pipeline trigger | SCM polling every 2 min | Your Git host cannot reach a webhook on a laptop-only cluster |
-| Alerting | Prometheus rules (`PrometheusRule`) and Alertmanager, with a Discord receiver | The task says "Prometheus and Alertmanager" (not Grafana alerting as last time) |
+| Alerting | Prometheus rules (`PrometheusRule`) and Alertmanager, with a Discord receiver | Rules and routing live in Git as Kubernetes objects (the VM lab used Grafana alerting) |
 | Secrets | Created by `scripts/create-secrets.sh` (asks for values), never written to git | Meets "no plain-text secrets in manifests" |
 
 ### Driver choice: KVM (a VM driver), not docker
@@ -88,7 +88,7 @@ The old registry (`192.168.56.15:5000`) lived on the `cicd` VM. It is replaced b
 | **`kvm2`** | Its own 40 GB sparse `qcow2` disk | The VM's 9 GB and 6 vCPUs only | **Lowest:** capped at the VM's size, and the laptop can swap out idle VM memory when it runs short |
 | `virtualbox` | Its own 40 GB virtual disk | The VM's 9 GB and 6 vCPUs only | Low, but memory the guest has touched stays locked, so under pressure the laptop can only squeeze Discord and the browser |
 
-**Recommendation: `kvm2`.** KVM is built into the Linux kernel (`kvm_amd` is already loaded on this laptop). The VM's memory is ordinary Linux process memory, so the kernel can reclaim idle pages if the laptop runs short during the screen share. That fits the main goal of keeping Discord smooth.
+**Recommendation: `kvm2`.** KVM is built into the Linux kernel (`kvm_amd` is already loaded on this laptop). The VM's memory is ordinary Linux process memory, so the kernel can reclaim idle pages if the laptop runs short.
 
 - **Cost:** installing libvirt and QEMU once (Phase 0.2, about 15 minutes).
 - **Fallback:** VirtualBox is already installed and proven by the previous lab VMs. If kvm2 gives trouble, use `--driver=virtualbox`; the disk mount then becomes `/mnt/sda1` and the IP range `192.168.59.x`.
@@ -127,7 +127,7 @@ The old registry (`192.168.56.15:5000`) lived on the `cicd` VM. It is replaced b
 | Setting | Value | Reasoning |
 |---|---|---|
 | `--cpus` | **6** (of 16 threads) | A CPU stress test can use at most 6 threads, so the laptop keeps **10 threads** for Discord, the browser and the desktop |
-| `--memory` | **9216 MB** | The stack needs about 6.0 GB at rest and about 7.5 GB during a build. The laptop keeps about 5.5 GB, compared with about 4 GB at the last review (VMs used about 11 GB). |
+| `--memory` | **9216 MB** | The stack needs about 6.0 GB at rest and about 7.5 GB during a build. The laptop keeps about 5.5 GB, compared with about 4 GB in the VM lab (VMs used about 11 GB). |
 | `--disk-size` | **40g** | Images take about 8–10 GB and PVCs about 20 GB at most. The `qcow2` disk file grows on demand, and `fallocate` doesn't write data, so the disk test barely uses laptop disk (85 GB free). |
 
 ### Memory budget inside the VM (estimates; measure with `kubectl top pods -A`)
@@ -150,15 +150,7 @@ The old registry (`192.168.56.15:5000`) lived on the `cicd` VM. It is replaced b
 1. **Never run a Jenkins build during the node memory test.** Do the CI/CD demo first, then the alert tests.
 2. **Only `--memory` protects the laptop.** The laptop sees the VM as one block of up to 9 GB, whatever runs inside it. The memory stress test fills the VM to about 93% either way, so budget the laptop as if the **whole 9 GB** is used. The guest doesn't hand freed memory back on its own, and KVM only lets the laptop swap idle VM pages under pressure: a safety net, not free memory.
 3. **Inside the VM**, `kubectl -n cicd scale deploy jenkins --replicas=0` frees about 1 GB after the CI/CD demo (its data stays on the PV). That helps the *cluster* if pods are short of memory, but does **not** give the laptop anything back.
-4. **Decide the final size from measurement** (Phase 9.3): keep 9216 MB while building. If the dry run shows the laptop too tight, recreate Minikube with `--memory=8704`.
-
-### Laptop rules for the review (screen sharing headroom)
-
-- Power off the previous lab VMs (`vagrant halt` in that folder; they keep their data). They used about 11 GB, and VirtualBox VMs cannot run alongside a KVM VM anyway.
-- Before the call: `free -h` should show **4 GB or more available** with Minikube running. Close what you don't need: extra browser windows, extra VS Code windows, Docker Desktop containers.
-- In Discord, share **one window** (the browser) at **720p / 15–30 fps**, not the whole screen at source resolution.
-- Use **k9s**, not Freelens, as the cluster view during the call (saves about 0.5–1 GB of RAM).
-- Keep `htop` open in a small terminal during the stress tests. Laptop CPU should stay below about 45% overall (6 of 16 threads).
+4. **Decide the final size from measurement**: keep 9216 MB while building. If the laptop runs too tight, recreate Minikube with `--memory=8704`.
 
 ---
 
@@ -179,8 +171,8 @@ kubernetes-cicd-observability/
 │   ├── cicd/                 # jenkins: rbac, pvc, deployment, service, ingress, casc configmap
 │   ├── monitoring/           # kube-prometheus-stack values, alert rules, dashboards (ConfigMaps)
 │   ├── logging/              # elasticsearch, kibana, fluent-bit values, es-exporter values, setup job, kibana ndjson
-│   ├── security/             # networkpolicies, limitranges, resourcequotas, [Bonus] sealed/
-│   └── autoscaling/          # [Extra] HPA
+│   ├── security/             # networkpolicies, limitranges, resourcequotas, optional sealed/
+│   └── autoscaling/          # HPA
 ├── cicd/
 │   ├── Jenkinsfile
 │   └── jenkins/              # Dockerfile, plugins.txt
@@ -208,9 +200,8 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
 | 6 | EFK logging | 1.5 days |
 | 7 | Alerting and alert tests | 1.5 days |
 | 8 | Hardening, rebuild from nothing, README | 1 day |
-| 9 | Review rehearsal | 1 day |
-| 10 | **[Extra]** Trivy and HPA | 1 day |
-| 11 | **[Bonus]** Sealed Secrets | 0.5 day |
+| 9 | Trivy and HPA | 1 day |
+| 10 | Sealed Secrets (optional) | 0.5 day |
 
 ---
 
@@ -239,9 +230,9 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
   - `virsh -c qemu:///system net-list --all` shows the `default` network as `active`. If it isn't: `virsh -c qemu:///system net-start default` and `virsh -c qemu:///system net-autostart default`.
 - [x] **0.2b** Install `kubectl` (same minor version as Minikube's Kubernetes, ±1), `minikube` and `helm` from their official install pages. Minikube downloads its kvm2 driver itself on the first start.
   **Check:** `kubectl version --client`, `minikube version` and `helm version` each print a version.
-- [x] **0.3** Install **k9s**, a terminal view of the cluster (download the `.deb` or binary from its GitHub releases page). It shows pods, logs and events live, and uses about 50 MB of RAM, so it's the one to use during the review.
+- [x] **0.3** Install **k9s**, a terminal view of the cluster (download the `.deb` or binary from its GitHub releases page). It shows pods, logs and events live, and uses about 50 MB of RAM.
   **Check:** `k9s version` prints a version. (It shows nothing useful until the cluster exists in Phase 1.)
-  **Optional:** **Freelens** (a free desktop app like Lens; Lens itself now needs an account) for a graphical view while building. Close it before the review call.
+  **Optional:** **Freelens** (a free desktop app like Lens; Lens itself now needs an account) for a graphical view while building.
 - [x] **0.4** Copy the app source **without** build output or local environments. The trailing `/` means "copy the folder's contents"; the source folder is only read:
   ```bash
   SRC="<path-to-previous-vm-project>"
@@ -320,10 +311,10 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
   Also run `minikube addons list | grep -i ingress`. If your Minikube version now ships a different controller than ingress-nginx, note it: later steps refer to the `ingress-nginx` namespace and the `ingress-nginx-controller` Service.
 - [x] **1.4** Add one line to the laptop's `/etc/hosts` (use the real `minikube ip`):
   `192.168.39.x app.k8s-observability.test grafana.k8s-observability.test prometheus.k8s-observability.test alertmanager.k8s-observability.test kibana.k8s-observability.test jenkins.k8s-observability.test`
-- [x] **1.5** Practise the task's basic commands on `kube-system`: `get pods`, `get services`, `describe pod`, `logs`. Also try `kubectl get events -A --sort-by=.lastTimestamp`.
+- [x] **1.5** Practise the basic commands on `kube-system`: `get pods`, `get services`, `describe pod`, `logs`. Also try `kubectl get events -A --sort-by=.lastTimestamp`.
 - [x] **1.6** Write down the versions (`minikube version`, `kubectl version`) for the README.
 
-**Explain at the review:** control plane roles (API server, etcd, scheduler, controller manager, kubelet; see them with `kubectl get pods -n kube-system`), Kubernetes compared with VMs (benefits and drawbacks), and Minikube's limits compared with production (one node, so no real high availability or cross-node scheduling; hostPath storage; no cloud LoadBalancer; the addon Ingress, whose ingress-nginx controller is retired, where production would use a maintained controller such as Traefik or move to Gateway API; the API server is a single point of failure; resources shared with the laptop; Docker as the container runtime through the `cri-dockerd` shim, where production clusters use containerd directly).
+**Key concepts:** control plane roles (API server, etcd, scheduler, controller manager, kubelet; see them with `kubectl get pods -n kube-system`), Kubernetes compared with VMs (benefits and drawbacks), and Minikube's limits compared with production (one node, so no real high availability or cross-node scheduling; hostPath storage; no cloud LoadBalancer; the addon Ingress, whose ingress-nginx controller is retired, where production would use a maintained controller such as Traefik or move to Gateway API; the API server is a single point of failure; resources shared with the laptop; Docker as the container runtime through the `cri-dockerd` shim, where production clusters use containerd directly).
 
 **Done when:** the node is Ready, the 3 addons run, and `df` inside the node shows the 40 GB disk, not 246 GB.
 
@@ -357,7 +348,7 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
 - [x] **2.4** `manifests/frontend/`:
   - ConfigMap `frontend-config`: `BACKEND_HOST=backend.app.svc.cluster.local:8080`.
   - Deployment: `replicas: 2`, container port 8080 named `http`, `WEB_SERVER_NAME` filled from the Downward API (`fieldRef: metadata.name`, the pod's own name).
-  - **Init container** `wait-for-backend` (busybox): `until wget -qO- -T 2 http://backend.app.svc.cluster.local:8080/health; do sleep 2; done`. It waits until a backend pod actually answers. (`nslookup` would succeed too early: the Service's DNS name exists as soon as the Service does, even with no backend pod running.) This is the init container example for the review.
+  - **Init container** `wait-for-backend` (busybox): `until wget -qO- -T 2 http://backend.app.svc.cluster.local:8080/health; do sleep 2; done`. It waits until a backend pod actually answers. (`nslookup` would succeed too early: the Service's DNS name exists as soon as the Service does, even with no backend pod running.)
   - Resources: requests `20m`/`32Mi`, limits `200m`/`128Mi`.
   - Probes: `httpGet /` on port `http`.
   - Rolling update strategy: `maxSurge: 1`, `maxUnavailable: 0`.
@@ -386,14 +377,14 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
   **Check:**
   - Steps 2.6 and 2.7 still work.
   - `kubectl run np-test -n default --rm -it --image=busybox --restart=Never -- wget -T 3 -qO- http://backend.app:8080/health` **times out**.
-- [x] **2.9** Troubleshooting drill (practice for the review):
+- [x] **2.9** Troubleshooting drill:
   1. Set a wrong image tag (`kubectl -n app set image deploy/backend backend=localhost:5000/backend:nope`).
   2. Watch `ImagePullBackOff` with `kubectl get pods`, `kubectl describe pod` (Events at the bottom) and `kubectl get events -n app`.
   3. Fix it with `kubectl -n app rollout undo deploy/backend`.
 
   **Check:** `rollout status` succeeds. Because `maxUnavailable: 0`, the old pod kept serving the whole time.
 
-**Explain at the review:** namespaces; Pod Security levels (`privileged`, `baseline`, `restricted`) and why `app` gets the strictest; the networking model (every pod gets its own IP, any pod can reach any pod without NAT, Calico routes between nodes); kube-proxy (programs iptables rules so a Service's virtual IP is spread over its endpoints); ClusterIP vs NodePort vs LoadBalancer and why these use ClusterIP plus Ingress; probes; requests vs limits and OOMKilled; init containers; network policies.
+**Key concepts:** namespaces; Pod Security levels (`privileged`, `baseline`, `restricted`) and why `app` gets the strictest; the networking model (every pod gets its own IP, any pod can reach any pod without NAT, Calico routes between nodes); kube-proxy (programs iptables rules so a Service's virtual IP is spread over its endpoints); ClusterIP vs NodePort vs LoadBalancer and why these use ClusterIP plus Ingress; probes; requests vs limits and OOMKilled; init containers; network policies.
 
 **Done when:** the site works through Ingress, both frontend pods answer, and the deny test times out.
 
@@ -401,7 +392,7 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
 
 ### Phase 3: Persistent storage
 
-**Goal:** the review can see static and dynamic provisioning, and data survives a pod deletion.
+**Goal:** static and dynamic provisioning both work, and data survives a pod deletion.
 
 - [x] **3.1** Inspect the default StorageClass: `kubectl get storageclass` shows `standard (default)`, provisioner `k8s.io/minikube-hostpath`, reclaim policy `Delete`.
 - [x] **3.2** `manifests/storage/jenkins-pv.yaml`: a **static** PV with `capacity: 5Gi`, `accessModes: [ReadWriteOnce]`, `storageClassName: manual`, `persistentVolumeReclaimPolicy: Retain` and `hostPath: /data/jenkins-home`. Minikube keeps `/data` across restarts.
@@ -415,7 +406,7 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
   Delete the test PVC afterwards.
 - [x] **3.5** Note for later phases: Elasticsearch (`volumeClaimTemplates`), Prometheus, Grafana and Alertmanager use **dynamic** PVCs from `standard`.
 
-**Explain at the review:**
+**Key concepts:**
 - **Why persistent storage:** containers are disposable, so without it Jenkins jobs, metrics and logs disappear on a restart.
 - **Access modes:** RWO (one node can mount it read-write), ROX (many nodes read-only), RWX (many nodes read-write). Everything here is RWO: single-writer apps and one node, and the hostpath provisioner offers nothing more.
 - **Data loss on rescheduling:** hostPath data stays on its node. Production uses network or CSI storage that can follow the pod, plus Elasticsearch replicas, `Retain` reclaim policies and backups (Velero or snapshots).
@@ -501,7 +492,7 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
 - [x] **4.9** Persistence check: `kubectl -n cicd delete pod -l app=jenkins`.
   **Check:** the new pod still has the build history (it lives on the static PV).
 
-**Explain at the review:** why Jenkins (you know it; Configuration as Code makes it reproducible; the Kubernetes plugin runs each build in a fresh, throwaway pod) compared with GitLab CI or Argo CD; RBAC with the two ServiceAccounts; how secrets reach the pipeline and how to rotate them; Kubernetes Secrets are only base64-encoded (production would use etcd encryption, Sealed Secrets or External Secrets with Vault); rolling updates, `rollout undo` and `rollout history`.
+**Key concepts:** why Jenkins (you know it; Configuration as Code makes it reproducible; the Kubernetes plugin runs each build in a fresh, throwaway pod) compared with GitLab CI or Argo CD; RBAC with the two ServiceAccounts; how secrets reach the pipeline and how to rotate them; Kubernetes Secrets are only base64-encoded (production would use etcd encryption, Sealed Secrets or External Secrets with Vault); rolling updates, `rollout undo` and `rollout history`.
 
 **Done when:** a push deploys automatically, and a broken deploy rolls back by itself.
 
@@ -546,7 +537,7 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
 
   **Check:** delete the Grafana pod. After it restarts, all three dashboards are still there, so they load from git, not from manual clicks.
 
-**Explain at the review:**
+**Key concepts:**
 - **Operators:** the Prometheus Operator watches `ServiceMonitor`, `PrometheusRule` and `Prometheus` objects and writes the real Prometheus configuration for you. It is a controller that holds operations knowledge.
 - **Service discovery:** Prometheus uses `kubernetes_sd` to list endpoints from the API server. Typical problems: a label selector mismatch, a missing named port, a wrong path (the original app served JSON at `/metrics`, which is why Phase 0 moved it), a NetworkPolicy blocking the scrape, components bound to 127.0.0.1. Check `/targets` and `/service-discovery`.
 - **Adding a custom metric:** show the `Counter` in `main.py`, then the scrape.
@@ -611,7 +602,7 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
   Export them (Saved Objects → Export) to `manifests/logging/kibana/dashboards.ndjson`. Add an import step to `up.sh` that calls `/api/saved_objects/_import?overwrite=true`.
   **Check:** run `kubectl -n app logs deploy/backend`, open the site, then confirm the request appears in Application Logs within about 30 s.
 
-**Explain at the review:**
+**Key concepts:**
 - **Deployment vs StatefulSet:** Elasticsearch needs stable names (`es-master-0`) and its own disk per pod, which a StatefulSet gives. The backend is stateless and interchangeable, so a Deployment fits.
 - **Log rotation and retention, in layers:** the kubelet rotates container logs (10 Mi × 5 files by default), Fluent Bit caps its memory buffer, Elasticsearch deletes indices after 7 days (ILM) with one index per day, PVC size limits, and Elasticsearch disk watermarks (85% low, 90% high, 95% read-only).
 
@@ -649,14 +640,14 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
   Notes on the expressions:
   - **NodeLowDisk:** Minikube mounts the same disk at several paths (`/var/lib/docker`, `/data`, …), so the raw expression returns one series per path. `min by(instance)` turns them into **one** alert per node.
   - **ContainerMemoryNearLimit:** `container!="POD"` drops the pause container. `> 0` skips containers with no limit, which would otherwise divide by nothing.
-  - **FluentBitNoContainerLogs:** a **wrong log path** (the Testing.md example) produces no error metric, only silence. This alert catches the silence; the error alert catches a broken output.
+  - **FluentBitNoContainerLogs:** a **wrong log path** produces no error metric, only silence. This alert catches the silence; the error alert catches a broken output.
   **Check:** `http://prometheus.k8s-observability.test/alerts` lists every rule as inactive (green).
 - [x] **7.3** Test files in `tests/alerts/`: CPU, memory and container-memory stress pods, `insufficient-resources-pod.yaml`, `fluent-bit-broken-values.yaml` and `fill-disk.sh`. Load the stress image into the node once: `minikube image build -t stress-ng:local tests/stress` (pods use `imagePullPolicy: Never`).
 - [x] **7.4** Run every test from **section 7** one at a time.
   **Check, for each test:** Prometheus shows the alert Pending, then Firing; Alertmanager shows it; Discord receives a FIRING message, then a RESOLVED message after cleanup.
 - [x] **7.5** Throttling demo: start the restart test with **two** crashing pods. **Check:** Discord gets **one** grouped message, not two.
 
-**Explain at the review:**
+**Key concepts:**
 - **The alert path:** rule → Pending (during `for`) → Firing → Alertmanager groups, waits, inhibits → receiver → repeat interval.
 - **Debugging CrashLoopBackOff:** `kubectl get pods` (RESTARTS column), `describe pod` (Last State, Exit Code, Events), `logs --previous`, then check the probes and resources.
 - **Debugging Pending:** `describe pod` shows `FailedScheduling: Insufficient cpu`. Fix it by lowering requests, freeing capacity or adding nodes.
@@ -671,7 +662,7 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
 
 - [x] **8.1** `manifests/security/`:
   - `LimitRange` (default requests and limits) and `ResourceQuota` for `app` and `cicd`
-  - **Size the `cicd` quota for a build, not only for Jenkins at rest.** The quota adds up **limits**, not real use. It counts the controller (1.5 Gi) **plus** a running agent pod (about 4.5 Gi of limits: two Kaniko containers at 1.5 Gi each, even though only one works at a time, plus the others and Trivy in Phase 10). Use at least `limits.memory: 7Gi` and `limits.cpu: "6"`, or the agent pod is refused and the build hangs waiting.
+  - **Size the `cicd` quota for a build, not only for Jenkins at rest.** The quota adds up **limits**, not real use. It counts the controller (1.5 Gi) **plus** a running agent pod (about 4.5 Gi of limits: two Kaniko containers at 1.5 Gi each, even though only one works at a time, plus the others and Trivy in Phase 9). Use at least `limits.memory: 7Gi` and `limits.cpu: "6"`, or the agent pod is refused and the build hangs waiting.
   - With a quota on limits, **every** container needs limits, including the `jnlp` container that the Kubernetes plugin adds to each agent pod. The `LimitRange` defaults cover it.
   - NetworkPolicy in `logging`: Elasticsearch on 9200 only from `logging` pods; Kibana only from `ingress-nginx`; the exporter and Fluent Bit metrics from `monitoring`
 
@@ -687,42 +678,18 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
   - `scripts/versions.env`: single source of truth for pinned versions (`JENKINS_VERSION`, `KPS_CHART_VERSION`, `FLUENT_BIT_CHART_VERSION`, `ES_EXPORTER_CHART_VERSION`), sourced by `up.sh`. Pass `JENKINS_VERSION` via `--build-arg` to `cicd/jenkins/Dockerfile`, and add a 1-line check at the top of `up.sh` that `manifests/cicd/jenkins.yaml` matches `JENKINS_VERSION` so version drift fails fast before building.
   - `scripts/up.sh`: `minikube start` (flags as in 1.1) → addons → namespaces → `create-secrets.sh` (only if the secrets are missing) → build and push images → apply manifests (apply `manifests/storage/jenkins-pv.yaml` directly, not `test-pvc.yaml`; delete any existing `es-setup` Job before re-applying) → Helm installs (using pinned versions from `versions.env`) → wait for readiness → import Kibana dashboards → print the URLs
   - `scripts/down.sh`: `minikube stop` (keeps data) or `minikube delete` (wipes everything)
-  - **Optional (only after Phase 10):** add `.github/dependabot.yml` (manual-merge PRs only) for automated weekly dependency update PRs.
+  - **Optional (only after Phase 9):** add `.github/dependabot.yml` (manual-merge PRs only) for automated weekly dependency update PRs.
 - [x] **8.5** **Rebuild test, required:** `minikube delete`, then `./scripts/up.sh`.
   **Check:** the site, the Jenkins job, the 3 Grafana dashboards, the 3 Kibana dashboards and all alert rules return **without clicking**. (Lesson from the VM lab: test from nothing.)
 - [x] **8.6** Write the README: overview and diagram, requirements (Linux with KVM and libvirt, 6 vCPU, 9 GB, 40 GB; VirtualBox as the fallback driver), setup (`up.sh`, `/etc/hosts`, secrets), usage (URL table, logins by secret name), alert tests, extras, cleanup. Write `docs/architecture.md`, `docs/alerting.md` and `docs/lessons-learned.md`. Add a short "why" comment on every non-obvious manifest field.
 
-**Done when:** a clean rebuild passes your own run-through of Testing.md.
+**Done when:** a clean rebuild brings everything back without manual steps.
 
 ---
 
-### Phase 9: Review rehearsal
+### Phase 9: Trivy and HPA
 
-**Goal:** you can answer every Testing.md question and run the demo without overloading the laptop.
-
-- [ ] **9.1** Practise each "Student can explain" item using the coverage table (section 8). Put the answers in a private notes file, e.g. `review-script.md`, gitignored.
-- [ ] **9.2** Do a full timed dry run with Discord screen sharing on (a call with a friend, or a second device), in this order:
-  1. Cluster overview (in k9s)
-  2. App and Ingress
-  3. Storage
-  4. **CI/CD demo**, including the rollback
-  5. Grafana dashboards
-  6. Kibana dashboards
-  7. Alert tests, in the section 7 order
-  8. Questions
-- [ ] **9.3** Watch `htop` and `free -h` on the laptop during the dry run, especially during **test 5** (node memory), the moment the laptop loses the most RAM.
-  **Decision rule for the VM size:**
-  - Laptop `free -h` stays at **4 GB or more available** and screen sharing is smooth → keep `--memory=9216`.
-  - Below about 4 GB, or screen sharing stutters → recreate the cluster with `--memory=8704` (`minikube delete`, change the flag in `up.sh`, run `./scripts/up.sh`), then repeat the dry run. Also check `kubectl top nodes` during a Jenkins build: below about 90% is fine.
-  - Lowering the Discord resolution helps too. Scaling Jenkins to 0 does **not** help the laptop (section 4).
-
-**Done when:** the dry run finishes without stalls and every alert fires on time.
-
----
-
-### Phase 10: [Extra] Trivy and HPA
-
-- [x] **10.1 Trivy in the pipeline:**
+- [x] **9.1 Trivy in the pipeline:**
   - Add a `trivy` container to the pod template.
   - Add a `Scan` stage **after Build & Push and before Deploy**:
     - `trivy image --insecure --severity HIGH,CRITICAL --exit-code 0 registry.kube-system.svc.cluster.local/backend:${SHA}` (log only)
@@ -731,36 +698,36 @@ Estimated total effort: about 12–13 working days. The riskiest phases are **4 
   - Reuse the VM lab's `.trivyignore` approach: accepted findings, documented.
 
   **Check:** a clean run passes. Temporarily build from an old, vulnerable base image and confirm the pipeline stops **before** Deploy.
-- [x] **10.2 HPA** in `manifests/autoscaling/frontend-hpa.yaml` (`autoscaling/v2`):
+- [x] **9.2 HPA** in `manifests/autoscaling/frontend-hpa.yaml` (`autoscaling/v2`):
   - `minReplicas: 2`, `maxReplicas: 5`, CPU `averageUtilization: 50` (against the 20m request)
   - `behavior.scaleDown.stabilizationWindowSeconds: 60`, so the scale-down shows within the demo
-- [x] **10.3** Load test: start 3 busybox pods that loop `wget -qO- --header "Host: app.k8s-observability.test" http://ingress-nginx-controller.ingress-nginx.svc/`. Going through ingress respects the NetworkPolicy.
+- [x] **9.3** Load test: start 3 busybox pods that loop `wget -qO- --header "Host: app.k8s-observability.test" http://ingress-nginx-controller.ingress-nginx.svc/`. Going through ingress respects the NetworkPolicy.
   **Check:** `kubectl get hpa -n app -w` shows the replicas rising to 3–5. Delete the load pods, and within about 1–2 minutes the count returns to 2.
-  - The Deployment keeps `replicas: 2`, so the review sees "2 at startup". Each `kubectl apply` resets it to 2, then the HPA adjusts it.
+  - The Deployment keeps `replicas: 2`, so the app starts with 2. Each `kubectl apply` resets it to 2, then the HPA adjusts it.
 
 ---
 
-### Phase 11: [Bonus] Sealed Secrets (only after Phase 10)
+### Phase 10: Sealed Secrets (optional)
 
-**Goal:** secrets can live in git **encrypted**, and only this cluster can decrypt them. It's a stronger answer to "how do you manage and rotate secrets", and counts toward the Quality item for extra security.
+**Goal:** secrets can live in git **encrypted**, and only this cluster can decrypt them. It is a stronger way to manage and rotate secrets.
 
-The default behaviour must not change (task rule for bonuses): `create-secrets.sh` stays the default way to create secrets, and Sealed Secrets is an alternative you show.
+`create-secrets.sh` stays the default way to create secrets, and Sealed Secrets is an alternative.
 
-- [ ] **11.1** Install the controller with its Helm chart (`sealed-secrets` in `kube-system`, pinned version, about 50 MB RAM), plus the `kubeseal` command-line tool on the laptop.
+- [ ] **10.1** Install the controller with its Helm chart (`sealed-secrets` in `kube-system`, pinned version, about 50 MB RAM), plus the `kubeseal` command-line tool on the laptop.
   **Check:** `kubectl -n kube-system get pods -l app.kubernetes.io/name=sealed-secrets` shows Running, and `kubeseal --fetch-cert` prints a certificate.
-- [ ] **11.2** Seal one secret, e.g. the Grafana admin login:
+- [ ] **10.2** Seal one secret, e.g. the Grafana admin login:
   `kubectl create secret generic grafana-admin -n monitoring --from-literal=... --dry-run=client -o yaml | kubeseal -o yaml > manifests/security/sealed/grafana-admin.yaml`
   The output holds only encrypted values, so it is safe to commit. Watch out: the plain value passes through your shell history. Read it with `read -rs` first, as `create-secrets.sh` does.
   **Check:** `kubectl apply -f` the file. The controller creates a normal Secret, Grafana still logs in, and `git grep` finds no plain value.
-- [ ] **11.3** Rotation demo: seal a new value, apply it, then `kubectl -n monitoring rollout restart deploy/kps-grafana`.
+- [ ] **10.3** Rotation demo: seal a new value, apply it, then `kubectl -n monitoring rollout restart deploy/kps-grafana`.
   **Check:** the new password works and the old one doesn't.
-- [ ] **11.4** Back up the controller's private key **outside git** (`kubectl -n kube-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > ~/sealed-secrets-key-backup.yaml`). Without it, a `minikube delete` makes every sealed file unreadable. Treat the backup as a password.
+- [ ] **10.4** Back up the controller's private key **outside git** (`kubectl -n kube-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > ~/sealed-secrets-key-backup.yaml`). Without it, a `minikube delete` makes every sealed file unreadable. Treat the backup as a password.
 
-**Explain at the review:** public-key encryption (anyone can seal with the public certificate; only the controller holds the private key); why this beats plain Secrets in git (base64 is not encryption); the trade-off (losing the key means losing every secret); alternatives (SOPS, External Secrets with Vault).
+**Key concepts:** public-key encryption (anyone can seal with the public certificate; only the controller holds the private key); why this beats plain Secrets in git (base64 is not encryption); the trade-off (losing the key means losing every secret); alternatives (SOPS, External Secrets with Vault).
 
 ---
 
-## 7. Alert test runbook (review-safe)
+## 7. Alert test runbook
 
 All load runs **inside the Minikube VM**, either as pods or via `minikube ssh`, so it can never use more than 6 vCPUs, 9 GB of RAM or the 40 GB virtual disk. Run the tests **one at a time** after the CI/CD demo. Clean up after each one.
 
@@ -793,64 +760,7 @@ All load runs **inside the Minikube VM**, either as pods or via `minikube ssh`, 
 
 ---
 
-## 8. Testing.md coverage (Functional items)
-
-| Testing.md item | Where | What to show or say |
-|---|---|---|
-| Architecture components (API server, etcd, controller manager, scheduler, kubelet) | Phase 1 | `kubectl get pods -n kube-system`; the kubelet is not a pod: `minikube ssh -- systemctl status kubelet` |
-| Kubernetes vs VMs, benefits and drawbacks | Phase 1 | Compare with your previous 6-VM lab: self-healing, rolling updates, declared state, about half the RAM; against: complexity, a learning curve, more moving parts |
-| Namespaces purpose | Phase 2.1 | `kubectl get ns --show-labels`: boundaries for RBAC, quotas, NetworkPolicies and Pod Security |
-| Deployment vs StatefulSet | Phase 6.1 | Backend (interchangeable pods) vs `es-master-0` (stable name, its own PVC) |
-| Networking model, pods across nodes | Phase 2 | Each pod has its own IP (`get pods -o wide`), no NAT between pods, Calico routes between nodes |
-| kube-proxy and Service load balancing | Phase 2.7 | `get endpoints`; kube-proxy writes iptables rules that spread a Service IP over its ready pods |
-| Operators | Phase 5 | `kubectl get servicemonitors,prometheusrules -A`: the operator turns them into Prometheus config |
-| Minikube limits vs production | Phase 1, 5.2 | One node, no HA, hostPath storage, no cloud LoadBalancer, etcd and kube-proxy metrics on 127.0.0.1 |
-| Probes | Phase 2.3–2.4 | Startup (slow boot), readiness (gets traffic or not), liveness (restart if stuck) in the backend manifest |
-| Requests and limits, exceeding the memory limit (OOMKilled) | Phase 2.3, Phase 7 test 2 | Requests are for scheduling; over the CPU limit = throttled; over the memory limit = `OOMKilled`, exit code 137 |
-| Init containers, with an example | Phase 2.4, 4.5 | `wait-for-backend` (waits for `/health`) and Jenkins `fix-permissions` (chown on the PV) |
-| Backend and frontend manifests | Phase 2.3–2.4 | `manifests/backend/`, `manifests/frontend/` |
-| Manifests applied and deployed | Phase 2.5 | `kubectl -n app get deploy,pods,svc,ingress` |
-| 1 backend, 2 frontend replicas at startup | Phase 2.5 | `backend 1/1`, `frontend 2/2` |
-| Services and Ingress: internal and external access | Phase 2.6–2.7 | `exec ... wget backend:8080/health`; the browser at `app.k8s-observability.test` showing both pod names |
-| Troubleshooting with kubectl | Phase 2.9 | Bad tag → `ImagePullBackOff` → `describe`, `events`, `logs --previous` → `rollout undo` |
-| NetworkPolicies and security | Phase 2.8, 8.1 | The deny test times out from `default`; read the allow rules aloud |
-| ClusterIP vs NodePort vs LoadBalancer | Phase 2 | Everything is ClusterIP behind one Ingress; NodePort opens a port on every node; LoadBalancer needs a cloud |
-| Why persistent storage matters | Phase 3 | Delete the Jenkins pod; the history survives |
-| PVs and PVCs defined | Phase 3.2–3.5 | `kubectl get pv,pvc -A`: the static `manual` pair and the dynamic `standard` ones |
-| RWO / ROX / RWX, with justification | Phase 3 | All RWO: single writers on one node; RWX needs NFS or CephFS |
-| Data loss when a pod moves to another node | Phase 3, 6 | hostPath stays on the old node → network or CSI storage, Elasticsearch replicas, `Retain`, backups |
-| CI/CD tool deployed in the cluster | Phase 4.5 | `kubectl -n cicd get deploy,pvc,ingress` |
-| Why this CI/CD tool | Phase 4 | Familiar, Configuration as Code, a throwaway agent pod per build |
-| CI/CD works with the cluster | Phase 4.3, 4.6–4.7 | A live push → new pods → new version on the site |
-| Pipeline secrets, rotation | Phase 4.2, 4.5 | `create-secrets.sh` (re-run = rotate) + `rollout restart`; the deployer cannot read secrets (`auth can-i`) |
-| Rolling updates, failed deploys, rollbacks | Phase 2.9, 4.6–4.8 | `maxUnavailable: 0`; `BREAK_DEPLOY=true` → automatic `rollout undo`; `rollout history` |
-| Prometheus deployed and scraping | Phase 5.3 | The `/targets` page, all UP |
-| Custom metrics implemented and scraped | Phase 0.5, 5.4 | The `Counter` in `main.py` → `curl backend:8080/metrics` → a query in Prometheus |
-| Prometheus service discovery and its problems | Phase 5 | ServiceMonitor → `kubernetes_sd`; pitfalls: labels, port names, path, NetworkPolicy |
-| 3 Grafana dashboards | Phase 5.5 | Delete the Grafana pod; they come back from ConfigMaps |
-| EFK deployed, Fluent Bit collecting | Phase 6.1–6.4 | `_cluster/health` green with 2 nodes; `_cat/indices` |
-| Log rotation, retention and storage | Phase 6.2 | kubelet 10 Mi × 5 → Fluent Bit buffer → ILM 7 days → disk watermarks |
-| 3 Kibana dashboards | Phase 6.6 | Imported from `dashboards.ndjson` by `up.sh` |
-| Alert rules and Alertmanager routing | Phase 7.1–7.2 | The `PrometheusRule` file and the Alertmanager status page (route tree) |
-| Restart alert with grouping and throttling | Phase 7.1, 7.5 | Two crashing pods → one Discord message |
-| 9 alerts (CPU, disk, memory, restarts, container memory, Pending, API server, Elasticsearch, Fluent Bit) | Phase 7.2, section 7 | The runbook, in order |
-| RBAC importance and examples | Phase 4.3 | The two ServiceAccounts + three `kubectl auth can-i` answers |
-| Network segmentation examples | Phase 2.8, 8.1 | `app` default-deny; Elasticsearch reachable only from `logging` |
-| Kubernetes Secrets for sensitive data | Phase 4.2 | `kubectl get secrets -A` (names only); base64 is encoding, not encryption |
-| Secrets as volumes **and** as environment variables | Phase 7.1, 4.5 | Alertmanager (file in a volume) vs Jenkins (`secretKeyRef` env) |
-| No plain-text secrets in files | Phase 8.3 | The `git grep` check, live |
-| Namespaces per component | Phase 2.1 | `app`, `cicd`, `monitoring`, `logging`, `stress-tests` |
-| Debugging CrashLoopBackOff | Phase 7 test 1 | `get pods` (RESTARTS) → `describe` (Last State, exit code) → `logs --previous` |
-| Debugging Pending (insufficient resources) | Phase 7 test 3 | `describe` → `FailedScheduling: Insufficient cpu` → lower requests or add capacity |
-| Folder structure | Section 5, Phase 8 | `tree -L 2` |
-| README | Phase 8.6 | Setup from nothing with `up.sh` |
-| Well-organized, commented code | Phase 8.6 | "Why" comments in the manifests |
-
-**Quality items:** Trivy (Phase 10.1), HPA (Phase 10.2–10.3). Extra technologies and security: Calico NetworkPolicies, Pod Security Admission (`restricted` for the app), non-root frontend, Discord routing with inhibition, auto-rollback, the Fluent Bit "silence" alert, and Sealed Secrets (Phase 11, Bonus).
-
----
-
-## 9. Cost, security and cleanup
+## 8. Cost, security and cleanup
 
 - **Cost:** everything runs locally, so it is free. Discord webhooks are free.
 - **Security:**
@@ -860,14 +770,14 @@ All load runs **inside the Minikube VM**, either as pods or via `minikube ssh`, 
   - Treat the Discord webhook URL as a password.
 - **Cleanup:**
   - `minikube stop`: pause and keep everything.
-  - `minikube delete`: remove the VM, its disk and all data. Do this after the review, or before a rebuild test.
+  - `minikube delete`: remove the VM, its disk and all data. Do this before a rebuild test, or when you are finished.
   - Removing the `/etc/hosts` line is optional.
 
-## 10. Main risks
+## 9. Main risks
 
 | Risk | Sign | Fallback |
 |---|---|---|
-| The laptop runs low on RAM during the review | Screen sharing stutters, `free -h` shows under 4 GB available | Decide it in the dry run, not on the day: recreate Minikube with `--memory=8704` (Phase 9.3). On the day: lower the Discord resolution and close other apps. Scaling Jenkins down doesn't help the laptop. |
+| The laptop runs low on RAM | The desktop stutters, `free -h` shows under 4 GB available | Close other apps, or recreate Minikube with `--memory=8704`. Scaling Jenkins down doesn't help the laptop. |
 | The memory test kills a real pod | Elasticsearch or Prometheus restarts | Lower `--vm-bytes` by 200 MB. Never put a memory limit on the stress pod (keep it BestEffort). |
 | Kaniko image or push problems | The Build stage fails on push | Check `--insecure`, the registry Service DNS and `kubectl get svc -n kube-system registry`. |
 | A Kaniko step won't start | `chdir to cwd ("/workspace") ... no such file or directory` | Someone added `--cleanup`. Remove it; each image has its own Kaniko container. |
