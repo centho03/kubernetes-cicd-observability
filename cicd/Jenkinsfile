@@ -129,7 +129,7 @@ spec:
               --context=dir://${WORKSPACE}/app/backend \
               --dockerfile=${WORKSPACE}/app/backend/Dockerfile \
               --destination=registry.kube-system.svc.cluster.local/backend:${env.SHA} \
-              --build-arg ALCHEMY_VERSION=${env.SHA} \
+              --build-arg APP_VERSION=${env.SHA} \
               --insecure
           """
         }
@@ -197,7 +197,7 @@ spec:
             set -euo pipefail
             SERVERS=""
             for i in 1 2 3 4 5 6; do
-              BODY=$(curl -sf -H "Host: app.chronicles.test" http://ingress-nginx-controller.ingress-nginx.svc/api/metrics)
+              BODY=$(curl -sf -H "Host: app.k8s-observability.test" http://ingress-nginx-controller.ingress-nginx.svc/api/metrics)
               VER=$(echo "$BODY" | jq -r '.version')
               SRV=$(echo "$BODY" | jq -r '.responding_web_server')
               echo "Request $i -> version=$VER server=$SRV"

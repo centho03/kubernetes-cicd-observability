@@ -40,7 +40,7 @@ prometheus:
     enabled: true
     ingressClassName: nginx
     hosts:
-      - prometheus.chronicles.test
+      - prometheus.k8s-observability.test
     paths:
       - /
     pathType: Prefix
@@ -76,7 +76,7 @@ grafana:
     enabled: true
     ingressClassName: nginx
     hosts:
-      - grafana.chronicles.test
+      - grafana.k8s-observability.test
     path: /
     pathType: Prefix
 
@@ -146,7 +146,7 @@ alertmanager:
     enabled: true
     ingressClassName: nginx
     hosts:
-      - alertmanager.chronicles.test
+      - alertmanager.k8s-observability.test
     paths:
       - /
     pathType: Prefix

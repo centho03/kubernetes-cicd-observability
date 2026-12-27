@@ -121,7 +121,7 @@ metadata:
 spec:
   ingressClassName: nginx
   rules:
-    - host: jenkins.chronicles.test
+    - host: jenkins.k8s-observability.test
       http:
         paths:
           - path: /

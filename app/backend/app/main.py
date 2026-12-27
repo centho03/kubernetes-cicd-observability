@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
-logger = logging.getLogger("alchemy")
+logger = logging.getLogger("app")
 
 REQUESTS = Counter(
     "http_requests_total",
@@ -25,7 +25,7 @@ DURATION = Histogram(
     ["method", "path"],
 )
 METRICS_SERVED = Counter(
-    "alchemy_metrics_served_total",
+    "app_metrics_served_total",
     "Times the JSON metrics page was served",
     ["responding_web_server"],
 )
@@ -95,7 +95,7 @@ def ui_metrics(request: Request):
 
     return {
         "hostname": socket.gethostname(),
-        "version": os.environ.get("ALCHEMY_VERSION", "unknown"),
+        "version": os.environ.get("APP_VERSION", "unknown"),
         "os": platform.system(),
         "responding_web_server": responding_web_server,
         "memory": {

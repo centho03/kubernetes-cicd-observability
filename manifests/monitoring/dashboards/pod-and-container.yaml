@@ -10,7 +10,7 @@ data:
     {
       "uid": "pod-and-container",
       "title": "Pod and Container",
-      "tags": ["cluster-chronicles", "kubernetes"],
+      "tags": ["kubernetes-cicd-observability", "kubernetes"],
       "timezone": "browser",
       "schemaVersion": 39,
       "version": 1,

@@ -28,7 +28,7 @@ data:
 
     unclassified:
       location:
-        url: "http://jenkins.chronicles.test/"
+        url: "http://jenkins.k8s-observability.test/"
 
     credentials:
       system:
@@ -39,12 +39,12 @@ data:
                   id: "git"
                   username: "${GIT_USERNAME}"
                   password: "${GIT_TOKEN}"
-                  description: "Read-only Git credentials for Cluster Chronicles"
+                  description: "Read-only Git credentials for Kubernetes CI/CD & Observability"
 
     jobs:
       - script: >
-          pipelineJob('cluster-chronicles') {
-            description('Build, test, and deploy Sherlock Logs to Kubernetes')
+          pipelineJob('kubernetes-cicd-observability') {
+            description('Build, test, and deploy Infrastructure Insight to Kubernetes')
             triggers {
               scm('H/2 * * * *')
             }

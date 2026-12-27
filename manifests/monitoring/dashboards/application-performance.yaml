@@ -10,7 +10,7 @@ data:
     {
       "uid": "application-performance",
       "title": "Application Performance",
-      "tags": ["cluster-chronicles", "app"],
+      "tags": ["kubernetes-cicd-observability", "app"],
       "timezone": "browser",
       "schemaVersion": 39,
       "version": 1,
@@ -71,7 +71,7 @@ data:
         {
           "id": 4,
           "type": "bargauge",
-          "title": "Alchemy Metrics Served per Frontend Pod",
+          "title": "App Metrics Served per Frontend Pod",
           "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": {
@@ -80,7 +80,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (responding_web_server) (alchemy_metrics_served_total)",
+              "expr": "sum by (responding_web_server) (app_metrics_served_total)",
               "legendFormat": "{{responding_web_server}}"
             }
           ]

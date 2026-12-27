@@ -54,7 +54,7 @@ else
 fi
 
 echo "==> 5/9 Building and pushing images to in-cluster registry..."
-minikube image build -t localhost:5000/backend:0.1.0 --build-opt=build-arg=ALCHEMY_VERSION=0.1.0 "${REPO_ROOT}/app/backend"
+minikube image build -t localhost:5000/backend:0.1.0 --build-opt=build-arg=APP_VERSION=0.1.0 "${REPO_ROOT}/app/backend"
 minikube image build -t localhost:5000/frontend:0.1.0 "${REPO_ROOT}/app/frontend"
 minikube image build -t "localhost:5000/jenkins:${JENKINS_VERSION}" --build-opt="build-arg=JENKINS_VERSION=${JENKINS_VERSION}" "${REPO_ROOT}/cicd/jenkins"
 minikube image build -t stress-ng:local "${REPO_ROOT}/tests/stress"
@@ -122,21 +122,21 @@ kubectl -n logging rollout status deploy/kibana --timeout=300s
 echo "==> 9/9 Importing Kibana dashboards..."
 MINIKUBE_IP="$(minikube ip)"
 curl -sf --retry 10 --retry-delay 5 \
-  --resolve "kibana.chronicles.test:80:${MINIKUBE_IP}" \
-  -X POST "http://kibana.chronicles.test/api/saved_objects/_import?overwrite=true" \
+  --resolve "kibana.k8s-observability.test:80:${MINIKUBE_IP}" \
+  -X POST "http://kibana.k8s-observability.test/api/saved_objects/_import?overwrite=true" \
   -H "kbn-xsrf: true" \
   --form "file=@${REPO_ROOT}/manifests/logging/kibana/dashboards.ndjson" >/dev/null
 
 echo ""
-echo "Cluster Chronicles is ready!"
+echo "Kubernetes CI/CD & Observability is ready!"
 echo ""
 echo "Ensure your /etc/hosts contains:"
-echo "  ${MINIKUBE_IP} app.chronicles.test grafana.chronicles.test prometheus.chronicles.test alertmanager.chronicles.test kibana.chronicles.test jenkins.chronicles.test"
+echo "  ${MINIKUBE_IP} app.k8s-observability.test grafana.k8s-observability.test prometheus.k8s-observability.test alertmanager.k8s-observability.test kibana.k8s-observability.test jenkins.k8s-observability.test"
 echo ""
 echo "URLs:"
-echo "  App:          http://app.chronicles.test"
-echo "  Jenkins:      http://jenkins.chronicles.test"
-echo "  Grafana:      http://grafana.chronicles.test"
-echo "  Prometheus:   http://prometheus.chronicles.test"
-echo "  Alertmanager: http://alertmanager.chronicles.test"
-echo "  Kibana:       http://kibana.chronicles.test"
+echo "  App:          http://app.k8s-observability.test"
+echo "  Jenkins:      http://jenkins.k8s-observability.test"
+echo "  Grafana:      http://grafana.k8s-observability.test"
+echo "  Prometheus:   http://prometheus.k8s-observability.test"
+echo "  Alertmanager: http://alertmanager.k8s-observability.test"
+echo "  Kibana:       http://kibana.k8s-observability.test"

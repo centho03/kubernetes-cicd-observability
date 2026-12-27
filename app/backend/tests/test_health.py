@@ -18,7 +18,7 @@ def test_prometheus():
     body = response.text
     assert "http_requests_total" in body
     assert "http_request_duration_seconds" in body
-    assert 'alchemy_metrics_served_total{responding_web_server="web1"}' in body
+    assert 'app_metrics_served_total{responding_web_server="web1"}' in body
 
 
 def test_unknown_urls_share_one_label():

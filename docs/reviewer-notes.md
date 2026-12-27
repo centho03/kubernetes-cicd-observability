@@ -189,7 +189,7 @@ Calico enforces NetworkPolicies on this cluster. The pattern is **default-deny i
 | `NodePort` | Opens a port (30000–32767) on every node. |
 | `LoadBalancer` | Asks a cloud provider for an external load balancer. Minikube needs `minikube tunnel` for this. |
 
-**Choice made:** every Service here is `ClusterIP`, behind one Ingress. That gives one entry point with host-based routing (`app.`, `grafana.`, `kibana.`, ... `chronicles.test`), and nothing else is exposed on the node.
+**Choice made:** every Service here is `ClusterIP`, behind one Ingress. That gives one entry point with host-based routing (`app.`, `grafana.`, `kibana.`, ... `k8s-observability.test`), and nothing else is exposed on the node.
 
 **Source:** [manifests/frontend/service.yaml](../manifests/frontend/service.yaml) and [manifests/backend/service.yaml](../manifests/backend/service.yaml).
 

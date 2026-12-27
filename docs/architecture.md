@@ -18,7 +18,7 @@
 
 ## 3. Application Layer (`app`)
 
-- **Backend (`manifests/backend/`):** FastAPI/uvicorn running as non-root `uid=1000` with `readOnlyRootFilesystem: true` (writable `/tmp` `emptyDir`) and all Linux capabilities dropped. Exposes `/health`, `/api/metrics` (JSON for the UI), and `/metrics` (Prometheus text format with custom counter `alchemy_metrics_served_total{responding_web_server}`).
+- **Backend (`manifests/backend/`):** FastAPI/uvicorn running as non-root `uid=1000` with `readOnlyRootFilesystem: true` (writable `/tmp` `emptyDir`) and all Linux capabilities dropped. Exposes `/health`, `/api/metrics` (JSON for the UI), and `/metrics` (Prometheus text format with custom counter `app_metrics_served_total{responding_web_server}`).
 - **Frontend (`manifests/frontend/`):** React static build served by nginx on port `8080` as non-root `uid=101`. Uses an init container (`wait-for-backend`) to ensure the backend is healthy before starting. Proxies only `/api/metrics` to `backend.app.svc.cluster.local:8080`, keeping Prometheus `/metrics` internal. Injects `metadata.name` into `WEB_SERVER_NAME` so each response proves load balancing across the 2 replicas.
 - **Frontend Autoscaling (`manifests/autoscaling/frontend-hpa.yaml`):** an `autoscaling/v2` HorizontalPodAutoscaler scales the frontend between 2 and 5 replicas when average CPU exceeds 50% of the `20m` request (about `10m` per pod). `metrics-server` supplies pod CPU; `behavior.scaleDown.stabilizationWindowSeconds: 60` keeps the count from bouncing. The Deployment keeps `replicas: 2` for the starting count, then the HPA owns it.
 - **Rollout Strategy:** `RollingUpdate` with `maxSurge: 1` and `maxUnavailable: 0` for zero-downtime deployments.

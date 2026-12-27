@@ -10,7 +10,7 @@ data:
     {
       "uid": "cluster-performance",
       "title": "Cluster Performance",
-      "tags": ["cluster-chronicles", "kubernetes"],
+      "tags": ["kubernetes-cicd-observability", "kubernetes"],
       "timezone": "browser",
       "schemaVersion": 39,
       "version": 1,

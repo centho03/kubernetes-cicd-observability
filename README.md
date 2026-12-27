@@ -1,11 +1,11 @@
-# Cluster Chronicles
+# Kubernetes CI/CD, Observability & Security
 
-Migration of the **Sherlock Logs** application (FastAPI backend + React/nginx frontend), Jenkins CI/CD pipeline, and full observability stack (Prometheus, Alertmanager, Grafana, and EFK) from VirtualBox VMs to a hardened, reproducible local **Minikube** Kubernetes cluster.
+Migration of the **Infrastructure Insight** application (FastAPI backend + React/nginx frontend), Jenkins CI/CD pipeline, and full observability stack (Prometheus, Alertmanager, Grafana, and EFK) from VirtualBox VMs to a hardened, reproducible local **Minikube** Kubernetes cluster.
 
 ## Architecture Overview
 
 ```text
-                        http://*.chronicles.test (port 80)
+                        http://*.k8s-observability.test (port 80)
                                         │
                                         ▼
                          [ ingress-nginx (Ingress) ]
@@ -72,7 +72,7 @@ If cluster secrets are not yet created, `up.sh` runs `scripts/create-secrets.sh`
 
 2. **Add the `/etc/hosts` entry** printed at the end of `up.sh`:
    ```text
-   <minikube-ip> app.chronicles.test grafana.chronicles.test prometheus.chronicles.test alertmanager.chronicles.test kibana.chronicles.test jenkins.chronicles.test
+   <minikube-ip> app.k8s-observability.test grafana.k8s-observability.test prometheus.k8s-observability.test alertmanager.k8s-observability.test kibana.k8s-observability.test jenkins.k8s-observability.test
    ```
 
 3. **Secret management & rotation:**
@@ -87,12 +87,12 @@ If cluster secrets are not yet created, `up.sh` runs `scripts/create-secrets.sh`
 
 | Service | URL | Auth / Secret Name |
 |---|---|---|
-| **Sherlock Logs App** | `http://app.chronicles.test` | Public (lab) |
-| **Jenkins CI/CD** | `http://jenkins.chronicles.test` | User `admin` / Secret `cicd/jenkins-admin` (`password`) |
-| **Grafana** | `http://grafana.chronicles.test` | Secret `monitoring/grafana-admin` (`admin-user`, `admin-password`) |
-| **Prometheus** | `http://prometheus.chronicles.test` | None (lab-only, local VM network) |
-| **Alertmanager** | `http://alertmanager.chronicles.test` | None (lab-only, local VM network); Discord URL in `monitoring/alertmanager-discord` |
-| **Kibana** | `http://kibana.chronicles.test` | None (lab-only, local VM network) |
+| **Infrastructure Insight app** | `http://app.k8s-observability.test` | Public (lab) |
+| **Jenkins CI/CD** | `http://jenkins.k8s-observability.test` | User `admin` / Secret `cicd/jenkins-admin` (`password`) |
+| **Grafana** | `http://grafana.k8s-observability.test` | Secret `monitoring/grafana-admin` (`admin-user`, `admin-password`) |
+| **Prometheus** | `http://prometheus.k8s-observability.test` | None (lab-only, local VM network) |
+| **Alertmanager** | `http://alertmanager.k8s-observability.test` | None (lab-only, local VM network); Discord URL in `monitoring/alertmanager-discord` |
+| **Kibana** | `http://kibana.k8s-observability.test` | None (lab-only, local VM network) |
 
 ### CI/CD Pipeline & Rollback
 - Jenkins polls the Git repository every 2 minutes and runs `cicd/Jenkinsfile` in a throwaway Kubernetes agent pod (`Checkout -> Quality -> Build & Push (Kaniko) -> Scan (Trivy) -> Deploy -> Smoke`). The Scan stage logs HIGH and CRITICAL findings and stops the pipeline before Deploy on any CRITICAL finding not accepted in `.trivyignore`.
@@ -130,10 +130,10 @@ Beyond the core requirements, this setup includes:
 ## Repository Structure
 
 ```text
-cluster-chronicles/
+kubernetes-cicd-observability/
 ├── app/                      # FastAPI backend & React/nginx frontend (non-root, /metrics)
 ├── cicd/                     # Jenkinsfile & custom Jenkins Dockerfile + plugins.txt
-├── docs/                     # architecture.md, alerting.md, lessons-learned.md
+├── docs/                     # architecture.md, alerting.md, lessons-learned.md, reviewer-notes.md
 ├── manifests/
 │   ├── autoscaling/          # Frontend HorizontalPodAutoscaler (2–5 replicas)
 │   ├── backend/              # Deployment, Service, ServiceMonitor

@@ -9,8 +9,8 @@ RUN useradd --create-home --shell /bin/bash appuser
 
 COPY --chown=appuser:appuser app/ ./app/
 
-ARG ALCHEMY_VERSION=dev
-ENV ALCHEMY_VERSION=$ALCHEMY_VERSION
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
 
 USER appuser
 

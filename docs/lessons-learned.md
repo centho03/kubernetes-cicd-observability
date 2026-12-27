@@ -1,6 +1,6 @@
 # Lessons Learned
 
-## 1. Kubernetes vs Traditional VMs (Sherlock Logs Comparison)
+## 1. Kubernetes vs Traditional VMs (Previous VM Lab Comparison)
 
 - **What improved:** Declarative YAML/Helm state, self-healing pods, zero-downtime rolling updates (`maxUnavailable: 0`) with one-command `rollout undo`, native service discovery, and roughly half the RAM footprint (~6 GB in one Minikube VM vs ~11 GB across 6 VirtualBox VMs).
 - **What got harder:** More moving parts (CNI, Ingress, RBAC, Pod Security, CRDs/Operators), steeper debugging surface (`describe`, `events`, `logs --previous`), and stricter boundaries around networking and permissions.
@@ -13,7 +13,7 @@
 
 ## 3. Concrete Pitfalls Solved
 
-1. **App `/metrics` path collision:** Sherlock Logs originally served UI JSON at `/metrics` and Prometheus text at `/prometheus`. Swapping them to `/api/metrics` (JSON, proxied by nginx) and `/metrics` (Prometheus text, internal only) aligned with Kubernetes conventions and prevented leaking internal metrics externally.
+1. **App `/metrics` path collision:** Infrastructure Insight originally served UI JSON at `/metrics` and Prometheus text at `/prometheus`. Swapping them to `/api/metrics` (JSON, proxied by nginx) and `/metrics` (Prometheus text, internal only) aligned with Kubernetes conventions and prevented leaking internal metrics externally.
 2. **Non-root frontend under `restricted` PSA:** nginx's default image runs its master process as root on port 80. Moving to port `8080`, `chown`-ing runtime directories (`/run/nginx`, `/etc/nginx/http.d`, `/var/lib/nginx/tmp`), and setting numeric `USER 101` allowed the entire `app` namespace to enforce `pod-security.kubernetes.io/enforce: restricted`.
 3. **Why `cicd` stays on `baseline` PSA:** Running `kubectl label --dry-run=server --overwrite ns cicd pod-security.kubernetes.io/enforce=restricted` confirmed two legitimate exceptions: Jenkins' `fix-permissions` init container needs `uid=0` to `chown` the hostPath PV, and Kaniko needs root inside its container to unpack layers.
 4. **Kaniko `--cleanup` and container isolation:** Passing `--cleanup` to Kaniko wipes `/workspace` and breaks subsequent Jenkins steps. Using one dedicated Kaniko container per image (`kaniko-backend`, `kaniko-frontend`) without `--cleanup` keeps builds clean and non-privileged.
