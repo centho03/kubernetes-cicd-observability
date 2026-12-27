@@ -52,6 +52,8 @@ spec:
                 }'
               echo ""
 
+              # Pods log different types under the same name (status: 200 vs "ok"). Fixed types keep the
+              # app fields numeric; ignore_malformed keeps a mismatched log instead of rejecting it.
               echo "Applying index template logs-template..."
               curl -sfS -X PUT "${ES_URL}/_index_template/logs-template" \
                 -H "Content-Type: application/json" \
@@ -62,7 +64,14 @@ spec:
                     "settings": {
                       "number_of_shards": 1,
                       "number_of_replicas": 1,
-                      "index.lifecycle.name": "logs-7d"
+                      "index.lifecycle.name": "logs-7d",
+                      "index.mapping.ignore_malformed": true
+                    },
+                    "mappings": {
+                      "properties": {
+                        "status": { "type": "long" },
+                        "duration": { "type": "float" }
+                      }
                     }
                   }
                 }'
