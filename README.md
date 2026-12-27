@@ -118,11 +118,11 @@ Jenkins and Helm chart versions used by `scripts/up.sh` are pinned in [scripts/v
 ### Before you run `up.sh`
 If cluster secrets are not yet created, `up.sh` runs `scripts/create-secrets.sh`, which prompts interactively for 4 secrets (values are hidden and never stored in Git):
 - **Jenkins admin password** (`cicd/jenkins-admin`)
-- **Git username & read-only access token** (`cicd/git-credentials`) for Jenkins SCM polling
+- **Git username & read-only access token** (`cicd/git-credentials`), used only when Jenkins builds from a private repository
 - **Grafana admin username** (default `admin`) **& password** (`monitoring/grafana-admin`)
 - **Discord webhook URL** for warnings + optional separate critical webhook URL (`monitoring/alertmanager-discord`)
 
-**Using your own copy?** Jenkins builds from the Git URL in [manifests/cicd/jenkins-casc-configmap.yaml](manifests/cicd/jenkins-casc-configmap.yaml), which points at the author's Gitea repository. Change `url('...')` to your repository first. The rest of the stack works without this change.
+**Using your own copy?** Jenkins builds from the public GitHub URL in [manifests/cicd/jenkins-casc-configmap.yaml](manifests/cicd/jenkins-casc-configmap.yaml). Change `url('...')` to your repository first. If yours is private, add `credentials('git')` on the next line, so Jenkins logs in with the `git-credentials` Secret.
 
 1. **Clone the repository and run the bring-up script:**
    ```bash

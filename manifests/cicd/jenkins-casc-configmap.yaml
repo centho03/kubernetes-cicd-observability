@@ -53,8 +53,7 @@ data:
                 scm {
                   git {
                     remote {
-                      url('https://gitea.kood.tech/innocentkwizera1/cluster-chronicles.git')
-                      credentials('git')
+                      url('https://github.com/centho03/kubernetes-cicd-observability.git')
                     }
                     branches('*/main')
                   }
