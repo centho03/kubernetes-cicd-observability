@@ -124,10 +124,10 @@ spec:
           resources:
             requests:
               cpu: "500m"
-              memory: "896Mi"
+              memory: "1152Mi"
             limits:
               cpu: "500m"
-              memory: "896Mi"
+              memory: "1152Mi"
           readinessProbe:
             httpGet:
               path: /_cluster/health?local=true
@@ -202,10 +202,10 @@ spec:
           resources:
             requests:
               cpu: "500m"
-              memory: "896Mi"
+              memory: "1152Mi"
             limits:
               cpu: "500m"
-              memory: "896Mi"
+              memory: "1152Mi"
           readinessProbe:
             httpGet:
               path: /_cluster/health?local=true

@@ -51,7 +51,7 @@ spec:
 
         - alert: ContainerMemoryNearLimit
           # Minikube docker runtime (cri-dockerd) + cgroup v2 reports cAdvisor memory at pod level
-          # without a container label. Exclude es-* (JVM/Lucene buffers intentionally fill 896Mi)
+          # without a container label. Exclude es-* (JVM/Lucene buffers intentionally fill their limit)
           # and kps-grafana-* (sidecar container has no memory limit).
           expr: |
             max by(namespace,pod)(container_memory_working_set_bytes{pod!="",pod!~"es-.*|kps-grafana-.*"})
