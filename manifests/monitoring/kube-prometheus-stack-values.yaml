@@ -62,7 +62,7 @@ grafana:
       memory: 128Mi
     limits:
       cpu: 500m
-      memory: 256Mi
+      memory: 512Mi
 
   # Dashboard sidecar is enabled by default and watches for ConfigMaps with grafana_dashboard: "1"
   sidecar:
