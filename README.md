@@ -1,8 +1,14 @@
 # Kubernetes CI/CD, Observability & Security
 
-A small FastAPI + React app, **Infrastructure Insight**, running on Kubernetes with everything needed to ship and operate it: a Jenkins pipeline that builds, scans, deploys and rolls back on its own, metrics and alerts, centralized logs, and locked-down namespaces. One script builds the whole stack on a laptop.
+> **In short:** a small web app that shows live server stats, running on a complete Kubernetes setup that tests, deploys, monitors and secures it automatically.
 
-The app previously ran on 6 VirtualBox VMs. This project moves it to a local Minikube cluster, using roughly half the RAM.
+- **The app:** *Infrastructure Insight* is a one-page dashboard showing the CPU, memory and version of the server behind it, and which copy of the site answered you. It is simple on purpose.
+- **The real project:** everything around the app. Push code, and it is tested, scanned for vulnerabilities, deployed, and rolled back if the deployment fails. If something breaks, an alert goes to Discord.
+- **Try it:** one script builds the whole stack on a Linux laptop. See [Setup](#setup-rebuild-from-nothing).
+
+**Built with:** Kubernetes (Minikube), Jenkins, Kaniko, Trivy, Prometheus, Grafana, Elasticsearch, Fluent Bit, Kibana, Calico, FastAPI, React
+
+## What's inside
 
 | Area | What is in place |
 |---|---|
@@ -11,6 +17,8 @@ The app previously ran on 6 VirtualBox VMs. This project moves it to a local Min
 | **Logs** | Elasticsearch, Fluent Bit, Kibana (3 dashboards), 7-day retention |
 | **Security** | Pod Security Admission, default-deny ingress NetworkPolicies (Calico), least-privilege RBAC, no secrets in Git |
 | **Scaling & reliability** | Frontend autoscaling (2 to 5 pods), zero-downtime rolling updates, health probes, resource quotas |
+
+The app previously ran on 6 VirtualBox VMs. Moving it to one Minikube cluster roughly halved the RAM it needs.
 
 ## Screenshots
 
