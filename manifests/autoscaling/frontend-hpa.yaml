@@ -1,4 +1,4 @@
-# [Extra] Scales the frontend between 2 and 5 pods on CPU load (Testing.md items 59-60).
+# Scales the frontend between 2 and 5 pods on CPU load.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -9,7 +9,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: frontend
-  # Never below the "2 replicas at startup" the review checks
+  # Never below the 2 replicas the Deployment starts with
   minReplicas: 2
   # With backend's 1 pod, 6 pods stay under the app ResourceQuota (pods: 10)
   maxReplicas: 5
