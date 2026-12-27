@@ -34,7 +34,7 @@ Prometheus (evaluates PrometheusRule every 30s)
 
 ## 3. Review-Safe Test Runbook
 
-All load runs **inside the Minikube VM** (in namespace `stress-tests` or via `minikube ssh`), never on the host laptop. Run one heavy test at a time and clean up after each.
+All load runs **inside the Minikube VM** (in namespace `stress-tests` or via `minikube ssh`), never on the host laptop. Run one heavy test at a time and clean up after each. After each cleanup, check that the alert is gone from `http://prometheus.k8s-observability.test/alerts` before moving on.
 
 1. **PodFrequentRestarts + grouping/throttling:**
    - Start two crashing pods in `stress-tests` (`sleep 10; exit 1`).

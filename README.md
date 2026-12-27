@@ -1,6 +1,30 @@
 # Kubernetes CI/CD, Observability & Security
 
-Migration of the **Infrastructure Insight** application (FastAPI backend + React/nginx frontend), Jenkins CI/CD pipeline, and full observability stack (Prometheus, Alertmanager, Grafana, and EFK) from VirtualBox VMs to a hardened, reproducible local **Minikube** Kubernetes cluster.
+A small FastAPI + React app, **Infrastructure Insight**, running on Kubernetes with everything needed to ship and operate it: a Jenkins pipeline that builds, scans, deploys and rolls back on its own, metrics and alerts, centralized logs, and locked-down namespaces. One script builds the whole stack on a laptop.
+
+The app previously ran on 6 VirtualBox VMs. This project moves it to a local Minikube cluster, using roughly half the RAM.
+
+| Area | What is in place |
+|---|---|
+| **CI/CD** | Jenkins (configured as code) with throwaway agent pods, Kaniko builds, Trivy scan gate, smoke test, automatic rollback |
+| **Metrics & alerts** | Prometheus, Grafana (3 dashboards), Alertmanager to Discord, 10 alert rules with repeatable tests |
+| **Logs** | Elasticsearch, Fluent Bit, Kibana (3 dashboards), 7-day retention |
+| **Security** | Pod Security Admission, default-deny ingress NetworkPolicies (Calico), least-privilege RBAC, no secrets in Git |
+| **Scaling & reliability** | Frontend autoscaling (2 to 5 pods), zero-downtime rolling updates, health probes, resource quotas |
+
+## Screenshots
+
+**The app**, showing which frontend pod answered and the backend's live metrics:
+
+![Infrastructure Insight page with host, version, memory and CPU cards](docs/images/app.png)
+
+**Application logs in Kibana**, collected by Fluent Bit:
+
+![Kibana dashboard with requests by HTTP status, error count and access logs](docs/images/kibana-application-logs.png)
+
+**Alert rules in Prometheus**, all healthy:
+
+![Prometheus alerts page with all 10 rules inactive](docs/images/prometheus-alerts.png)
 
 ## Architecture Overview
 
@@ -24,10 +48,36 @@ Migration of the **Infrastructure Insight** application (FastAPI backend + React
                [ kube-system: registry ]
 ```
 
+### Pipeline
+
+```mermaid
+flowchart LR
+  A[Checkout] --> B[Quality<br/>ruff, pytest, eslint]
+  B --> C[Build & Push<br/>Kaniko]
+  C --> D[Scan<br/>Trivy]
+  D -->|no unaccepted CRITICAL| E[Deploy]
+  D -->|CRITICAL found| X[Stop, nothing deployed]
+  E --> F[Smoke test<br/>through Ingress]
+  E -->|rollout fails| R[Automatic rollback]
+  F -->|fails| R
+  F -->|passes| G[Live]
+```
+
+### Key design decisions
+
+| Decision | Why | Trade-off |
+|---|---|---|
+| Kaniko instead of Docker-in-Docker | Builds images without privileged containers | Needs one container per image |
+| Scan the built image, before deploy | The exact image that will run is checked, and a bad one never reaches the cluster | Downloads the vulnerability database on every build |
+| Default-deny ingress in `app` and `logging` | Only listed traffic is allowed, so Elasticsearch is unreachable from other namespaces | Every new connection needs a rule; egress is not restricted yet |
+| Alert on silence as well as errors | A wrong log path produces no errors, only missing logs | One more rule to maintain |
+
 For deeper design details, see:
 - [docs/architecture.md](docs/architecture.md) — cluster layout, networking, storage, security, and CI/CD flow
 - [docs/alerting.md](docs/alerting.md) — alert rules, Alertmanager routing/inhibition, and the review-safe test runbook
 - [docs/lessons-learned.md](docs/lessons-learned.md) — VM-to-Kubernetes trade-offs, Minikube limits, and pitfalls solved
+- [docs/reviewer-notes.md](docs/reviewer-notes.md) — short explanations of the Kubernetes concepts used here, each linked to the file that shows it
+- [plan.md](plan.md) — the phase-by-phase build plan
 
 ---
 
@@ -64,8 +114,12 @@ If cluster secrets are not yet created, `up.sh` runs `scripts/create-secrets.sh`
 - **Grafana admin username** (default `admin`) **& password** (`monitoring/grafana-admin`)
 - **Discord webhook URL** for warnings + optional separate critical webhook URL (`monitoring/alertmanager-discord`)
 
+**Using your own copy?** Jenkins builds from the Git URL in [manifests/cicd/jenkins-casc-configmap.yaml](manifests/cicd/jenkins-casc-configmap.yaml), which points at the author's Gitea repository. Change `url('...')` to your repository first. The rest of the stack works without this change.
+
 1. **Clone the repository and run the bring-up script:**
    ```bash
+   git clone <repository-url> kubernetes-cicd-observability
+   cd kubernetes-cicd-observability
    ./scripts/up.sh
    ```
    `up.sh` checks version consistency, starts Minikube (`kvm2` + Calico), enables `ingress`, `registry`, and `metrics-server`, creates namespaces, prompts for secrets via `scripts/create-secrets.sh` if missing, builds/pushes images, installs pinned Helm charts, applies all manifests and security policies, waits for readiness, and imports Kibana dashboards.
@@ -99,7 +153,7 @@ If cluster secrets are not yet created, `up.sh` runs `scripts/create-secrets.sh`
 - **Rollback demo:** Trigger the job with parameter `BREAK_DEPLOY=true` to deploy a non-existent tag; `maxUnavailable: 0` keeps existing pods serving while the `post { failure }` stage automatically runs `kubectl -n app rollout undo`.
 
 ### Alerting & Stress Tests
-All 9 required alerts (plus `FluentBitNoContainerLogs`) are defined in `manifests/monitoring/alerts/cluster-alerts.yaml` and routed to Discord via Alertmanager with grouping (`[alertname, namespace]`), throttling, and critical-over-warning inhibition.
+All 10 alert rules are defined in `manifests/monitoring/alerts/cluster-alerts.yaml` and routed to Discord via Alertmanager with grouping (`[alertname, namespace]`), throttling, and critical-over-warning inhibition.
 See [docs/alerting.md](docs/alerting.md) for the full test runbook (all stress loads run inside the Minikube VM in the `stress-tests` namespace).
 
 ---
@@ -133,7 +187,7 @@ Beyond the core requirements, this setup includes:
 kubernetes-cicd-observability/
 ├── app/                      # FastAPI backend & React/nginx frontend (non-root, /metrics)
 ├── cicd/                     # Jenkinsfile & custom Jenkins Dockerfile + plugins.txt
-├── docs/                     # architecture.md, alerting.md, lessons-learned.md, reviewer-notes.md
+├── docs/                     # architecture.md, alerting.md, lessons-learned.md, reviewer-notes.md, images/
 ├── manifests/
 │   ├── autoscaling/          # Frontend HorizontalPodAutoscaler (2–5 replicas)
 │   ├── backend/              # Deployment, Service, ServiceMonitor
